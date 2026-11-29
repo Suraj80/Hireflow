@@ -133,13 +133,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setIsLoading(true);
 
       try {
-        if (getAccessToken()) {
-          await loadCurrentUser();
-        } else if (!isPublicPath(location.pathname)) {
+        const hasStoredToken = Boolean(getAccessToken());
+        const requiresSession = !isPublicPath(location.pathname);
+
+        if (hasStoredToken) {
+          try {
+            await loadCurrentUser();
+          } catch {
+            if (requiresSession) {
+              await refreshSession();
+              await loadCurrentUser();
+            } else if (isMounted) {
+              clearSession();
+            }
+          }
+        } else if (requiresSession) {
           await refreshSession();
           await loadCurrentUser();
         }
-      } catch (error) {
+      } catch {
         if (isMounted) {
           clearSession();
         }

@@ -23,6 +23,10 @@ const { publicErrorMessage, sendError } = require("./utils/api-response");
 
 const app = express();
 
+if (process.env.TRUST_PROXY === "true") {
+  app.set("trust proxy", 1);
+}
+
 const allowedOrigins = (process.env.CLIENT_ORIGIN || "http://localhost:8080")
   .split(",")
   .map((origin) => origin.trim())

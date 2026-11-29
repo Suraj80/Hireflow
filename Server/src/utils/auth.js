@@ -67,13 +67,46 @@ const getRefreshTokenExpiryDate = (securitySettings = null) =>
     Date.now() + parseDurationToMs(getRefreshTokenExpiresIn(securitySettings), 7 * 24 * 60 * 60 * 1000)
   );
 
-const getRefreshCookieOptions = (securitySettings = null) => ({
-  httpOnly: true,
-  secure: process.env.COOKIE_SECURE === "true",
-  sameSite: "lax",
-  path: "/api/auth",
-  maxAge: parseDurationToMs(getRefreshTokenExpiresIn(securitySettings), 7 * 24 * 60 * 60 * 1000),
-});
+const resolveCookieSameSite = () => {
+  const configured = String(process.env.COOKIE_SAME_SITE || "")
+    .trim()
+    .toLowerCase();
+
+  if (configured === "none" || configured === "lax" || configured === "strict") {
+    return configured;
+  }
+
+  return "lax";
+};
+
+const resolveCookieSecure = (sameSite) => {
+  if (process.env.COOKIE_SECURE === "true") {
+    return true;
+  }
+
+  if (process.env.COOKIE_SECURE === "false") {
+    return false;
+  }
+
+  // Browsers require Secure when SameSite=None.
+  if (sameSite === "none") {
+    return true;
+  }
+
+  return false;
+};
+
+const getRefreshCookieOptions = (securitySettings = null) => {
+  const sameSite = resolveCookieSameSite();
+
+  return {
+    httpOnly: true,
+    secure: resolveCookieSecure(sameSite),
+    sameSite,
+    path: "/api/auth",
+    maxAge: parseDurationToMs(getRefreshTokenExpiresIn(securitySettings), 7 * 24 * 60 * 60 * 1000),
+  };
+};
 
 module.exports = {
   ACCESS_TOKEN_EXPIRES_IN,
