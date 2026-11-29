@@ -49,13 +49,15 @@ export type PublicJob = Omit<
   | "createdBy"
   | "updatedBy"
   | "archived"
-  | "applicantsCount"
   | "hiringManager"
   | "hiringManagerId"
   | "hiringManagerUser"
-  | "maxApplicants"
   | "autoClose"
->;
+> & {
+  applicantsCount: number;
+  maxApplicants: number | null;
+  applicationsOpen: boolean;
+};
 
 export type JobsFilters = {
   search: string;

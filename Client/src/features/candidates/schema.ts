@@ -11,6 +11,7 @@ import {
 export const candidateStageOptions = ["Applied", "Screening", "Interview", "Offer", "Hired", "Rejected"] as const;
 export const candidateSourceOptions = ["portal", "referral", "manual", "campus", "linkedin", "agency"] as const;
 export const candidatePriorityOptions = ["Low", "Medium", "High"] as const;
+export const candidateWorkAuthorizationOptions = ["Citizen", "On visa", "Visa sponsorship"] as const;
 export const candidateInterviewModeOptions = ["Virtual", "Onsite", "Phone"] as const;
 export const candidateInterviewStatusOptions = ["Scheduled", "Completed", "Cancelled"] as const;
 
@@ -83,7 +84,7 @@ export const candidateFormSchema = z.object({
   referredBy: z.string().trim().max(120).default(""),
   expectedSalary: optionalNumber.default(null),
   noticePeriod: z.string().trim().max(80).default(""),
-  workAuthorization: z.string().trim().max(120).default(""),
+  workAuthorization: z.union([z.literal(""), z.enum(candidateWorkAuthorizationOptions)]).default(""),
   resumeUrl: optionalUrl,
   resumeMeta: resumeMetaSchema.default({
     filename: "",
@@ -254,7 +255,11 @@ export const toCandidateFormValues = (candidate: Candidate): CandidateFormValues
   referredBy: candidate.referredBy || "",
   expectedSalary: candidate.expectedSalary,
   noticePeriod: candidate.noticePeriod || "",
-  workAuthorization: candidate.workAuthorization || "",
+  workAuthorization: candidateWorkAuthorizationOptions.includes(
+    candidate.workAuthorization as (typeof candidateWorkAuthorizationOptions)[number]
+  )
+    ? candidate.workAuthorization
+    : "",
   resumeUrl: candidate.resumeUrl || "",
   resumeMeta: candidate.resumeMeta,
   coverLetter: candidate.coverLetter || "",

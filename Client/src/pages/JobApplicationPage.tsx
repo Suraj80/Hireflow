@@ -53,6 +53,11 @@ export default function JobApplicationPage() {
   const tags = Array.isArray(job?.tags) ? job.tags : [];
   const skills = Array.isArray(job?.skills) ? job.skills : [];
   const requiresCoverLetter = Boolean(job?.requireCoverLetter);
+  const applicationsOpen = job?.applicationsOpen !== false;
+  const applicantLimitLabel =
+    typeof job?.maxApplicants === "number" && job.maxApplicants > 0
+      ? `${job.applicantsCount ?? 0} / ${job.maxApplicants} applicants`
+      : null;
 
   useEffect(() => {
     const loadJob = async () => {
@@ -97,6 +102,11 @@ export default function JobApplicationPage() {
     };
 
   const handleSubmit = async () => {
+    if (!applicationsOpen) {
+      setError("This role is no longer accepting applications.");
+      return;
+    }
+
     if (!form.firstName.trim() || !form.lastName.trim() || !form.email.trim() || !form.resume) {
       setError("First name, last name, email, and resume are required.");
       return;
@@ -255,8 +265,17 @@ export default function JobApplicationPage() {
             <Card className="border border-border">
               <CardHeader>
                 <CardTitle className="text-lg">Apply for this Position</CardTitle>
+                {applicantLimitLabel ? (
+                  <p className="text-sm text-muted-foreground">{applicantLimitLabel}</p>
+                ) : null}
               </CardHeader>
               <CardContent className="space-y-4">
+                {!applicationsOpen ? (
+                  <p className="rounded-xl border border-border bg-muted/30 p-4 text-sm text-muted-foreground">
+                    This role has reached its applicant limit and is no longer accepting applications.
+                  </p>
+                ) : null}
+                <fieldset disabled={!applicationsOpen || submitting} className="space-y-4 disabled:opacity-60">
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div>
                     <Label htmlFor="fname">First Name *</Label>
@@ -349,11 +368,12 @@ export default function JobApplicationPage() {
                 {error && <p className="text-sm text-destructive">{error}</p>}
                 <Button
                   className="w-full gradient-primary text-primary-foreground border-0 h-11"
-                  disabled={submitting}
+                  disabled={!applicationsOpen || submitting}
                   onClick={() => void handleSubmit()}
                 >
                   {submitting ? <LoaderCircle className="h-4 w-4 animate-spin" /> : "Submit Application"}
                 </Button>
+                </fieldset>
               </CardContent>
             </Card>
           </>

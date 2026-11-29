@@ -40,6 +40,7 @@ import {
   candidatePriorityOptions,
   candidateSourceOptions,
   candidateStageOptions,
+  candidateWorkAuthorizationOptions,
   CandidateFormValues,
   candidateFormSchema,
   defaultCandidateFormValues,
@@ -580,9 +581,29 @@ export function CandidateForm({ mode, candidate = null }: CandidateFormProps) {
                 render={({ field }) => (
                   <FormItem className="md:col-span-2">
                     <FormLabel>Work authorization</FormLabel>
-                    <FormControl>
-                      <Input {...field} placeholder="Citizen / visa / sponsorship needed" className="h-11 rounded-2xl" />
-                    </FormControl>
+                    <Select
+                      value={
+                        candidateWorkAuthorizationOptions.includes(
+                          field.value as (typeof candidateWorkAuthorizationOptions)[number]
+                        )
+                          ? field.value
+                          : undefined
+                      }
+                      onValueChange={field.onChange}
+                    >
+                      <FormControl>
+                        <SelectTrigger className="h-11 rounded-2xl">
+                          <SelectValue placeholder="Select work authorization" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {candidateWorkAuthorizationOptions.map((option) => (
+                          <SelectItem key={option} value={option}>
+                            {option}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                     <FormMessage />
                   </FormItem>
                 )}

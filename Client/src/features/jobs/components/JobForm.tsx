@@ -582,6 +582,10 @@ export function JobForm({ mode, job = null }: JobFormProps) {
                         placeholder="Leave empty for unlimited"
                       />
                     </FormControl>
+                    <FormDescription>
+                      Blocks new public and internal applications when this count is reached. The job closes automatically at
+                      the limit.
+                    </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}

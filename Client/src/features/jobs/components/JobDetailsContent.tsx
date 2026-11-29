@@ -47,7 +47,10 @@ export function JobDetailsContent({ job }: JobDetailsContentProps) {
         <div>
           <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Applicants</p>
           <p className="mt-1 flex items-center gap-2 font-medium">
-            <Users className="h-4 w-4 text-primary" /> {job.applicantsCount}
+            <Users className="h-4 w-4 text-primary" />{" "}
+            {typeof job.maxApplicants === "number" && job.maxApplicants > 0
+              ? `${job.applicantsCount} / ${job.maxApplicants}`
+              : job.applicantsCount}
           </p>
         </div>
         <div>

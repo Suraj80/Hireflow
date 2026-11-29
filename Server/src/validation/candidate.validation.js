@@ -7,6 +7,7 @@ const priorityOptions = ["Low", "Medium", "High"];
 const statusOptions = ["Draft", "Active", "Hired", "Rejected", "Archived"];
 const interviewModeOptions = ["Virtual", "Onsite", "Phone"];
 const interviewStatusOptions = ["Scheduled", "Completed", "Cancelled"];
+const workAuthorizationOptions = ["Citizen", "On visa", "Visa sponsorship"];
 const allowedSorts = ["newest", "oldest", "highest-ai", "stage", "name"];
 const allowedLimits = [10, 25, 50, 100];
 
@@ -78,7 +79,7 @@ const candidateBaseSchema = z.object({
   referredBy: z.string().trim().max(120).optional().default(""),
   expectedSalary: optionalNumber.optional().default(null),
   noticePeriod: z.string().trim().max(80).optional().default(""),
-  workAuthorization: z.string().trim().max(120).optional().default(""),
+  workAuthorization: z.union([z.literal(""), z.enum(workAuthorizationOptions)]).optional().default(""),
   resumeUrl: optionalUrl,
   resumeMeta: resumeMetaSchema.default({
     filename: "",
@@ -254,4 +255,5 @@ module.exports = {
   sourceOptions,
   stageOptions,
   statusOptions,
+  workAuthorizationOptions,
 };

@@ -1,10 +1,14 @@
 const mongoose = require("mongoose");
-const Candidate = require("../models/Candidate");
 const Department = require("../models/Department");
 const Job = require("../models/Job");
 const User = require("../models/User");
 const { getMergedDepartments } = require("./department.controller");
 const { createAuditLog } = require("../services/audit.service");
+const {
+  countJobApplicants,
+  isApplicantLimitReached,
+  listApplicantsCount,
+} = require("../services/job-applicants.service");
 const { getHiringPreferences } = require("../services/workspace-settings.service");
 const {
   jobCreateSchema,
@@ -52,7 +56,7 @@ const normalizeJobInputRequirements = (body = {}, fallbackJob = null) => ({
     [],
 });
 
-const sanitizePublicJob = (job) => {
+const sanitizePublicJob = (job, applicantsCount = 0) => {
   const normalizedWorkMode = job.workMode || (job.remote ? "remote" : "onsite");
   const requirements = normalizeRequirementsFields(job);
 
@@ -73,6 +77,9 @@ const sanitizePublicJob = (job) => {
     skills: requirements.skills,
     tags: job.tags,
     deadline: job.deadline,
+    maxApplicants: job.maxApplicants ?? null,
+    applicantsCount,
+    applicationsOpen: !isApplicantLimitReached(job, applicantsCount),
     requireCoverLetter: Boolean(job.requireCoverLetter),
     visibility: job.visibility,
     status: job.status,
@@ -198,45 +205,6 @@ const isDepartmentAllowed = async (departmentName) => {
   return Boolean(storedDepartment || legacyDepartment);
 };
 
-const listApplicantsCount = async (jobIds) => {
-  const counts = await Candidate.aggregate([
-    {
-      $match: {
-        $or: [
-          {
-            jobId: {
-              $in: jobIds.map((id) => new mongoose.Types.ObjectId(id)),
-            },
-          },
-          {
-            appliedJob: {
-              $in: jobIds.map((id) => new mongoose.Types.ObjectId(id)),
-            },
-          },
-        ],
-      },
-    },
-    {
-      $project: {
-        normalizedJobId: {
-          $ifNull: ["$jobId", "$appliedJob"],
-        },
-      },
-    },
-    {
-      $group: {
-        _id: "$normalizedJobId",
-        count: { $sum: 1 },
-      },
-    },
-  ]);
-
-  return counts.reduce((accumulator, item) => {
-    accumulator[item._id.toString()] = item.count;
-    return accumulator;
-  }, {});
-};
-
 const getJobs = async (req, res) => {
   const parsedQuery = jobsQuerySchema.safeParse(req.query);
 
@@ -291,9 +259,7 @@ const getJobById = async (req, res) => {
       return res.status(404).json({ message: "Job not found" });
     }
 
-    const applicantsCount = await Candidate.countDocuments({
-      $or: [{ jobId: job._id }, { appliedJob: job._id }],
-    });
+    const applicantsCount = await countJobApplicants(job._id);
 
     if (req.user) {
       return res.status(200).json(normalizeJobResponse(job, applicantsCount));
@@ -303,7 +269,7 @@ const getJobById = async (req, res) => {
       return res.status(403).json({ message: "This job is not publicly available" });
     }
 
-    return res.status(200).json(sanitizePublicJob(job));
+    return res.status(200).json(sanitizePublicJob(job, applicantsCount));
   } catch (error) {
     return res.status(500).json({ message: error.message });
   }
@@ -466,9 +432,7 @@ const updateJob = async (req, res) => {
       .populate("createdBy", "name email role")
       .populate("updatedBy", "name email role")
       .populate("hiringManagerId", "name email role");
-    const applicantsCount = await Candidate.countDocuments({
-      $or: [{ jobId: job._id }, { appliedJob: job._id }],
-    });
+    const applicantsCount = await countJobApplicants(job._id);
 
     return res.status(200).json(normalizeJobResponse(populatedJob, applicantsCount));
   } catch (error) {

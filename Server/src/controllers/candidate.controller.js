@@ -41,6 +41,10 @@ const {
 } = require("../services/workspace-settings.service");
 const { buildValidationError } = require("../utils/api-response");
 const { getMergedDepartments } = require("./department.controller");
+const {
+  assertJobAcceptsNewApplicant,
+  closeJobIfApplicantLimitReached,
+} = require("../services/job-applicants.service");
 
 const generateStatusToken = () => crypto.randomBytes(18).toString("hex");
 
@@ -699,6 +703,13 @@ const createCandidate = async (req, res) => {
       return res.status(400).json({ message: "Cover letter file is required for this job" });
     }
 
+    if (!isDraft) {
+      const applicantCapacity = await assertJobAcceptsNewApplicant(job);
+      if (!applicantCapacity.allowed) {
+        return res.status(403).json({ message: applicantCapacity.message });
+      }
+    }
+
     if (payload.recruiterAssigned) {
       const recruiter = await ensureAssignableRecruiter(payload.recruiterAssigned);
       if (!recruiter) {
@@ -771,6 +782,10 @@ const createCandidate = async (req, res) => {
         jobTitle: job.title,
       }
     );
+
+    if (!isDraft) {
+      await closeJobIfApplicantLimitReached(job, req);
+    }
 
     const savedCandidate = await Candidate.findById(candidate._id)
       .populate("jobId", "title department location")
@@ -1657,6 +1672,12 @@ const applyToJobPublic = async (req, res) => {
       return res.status(400).json({ message: "Cover letter file is required for this job" });
     }
 
+    const applicantCapacity = await assertJobAcceptsNewApplicant(job);
+    if (!applicantCapacity.allowed) {
+      unlinkUploadedFiles(uploadedFiles);
+      return res.status(403).json({ message: applicantCapacity.message });
+    }
+
     const payload = parsedBody.data;
     const email = payload.email.trim().toLowerCase();
     const fullName = `${payload.firstName.trim()} ${payload.lastName.trim()}`.trim();
@@ -1763,6 +1784,8 @@ const applyToJobPublic = async (req, res) => {
       candidate,
       job,
     });
+
+    await closeJobIfApplicantLimitReached(job, req);
 
     return res.status(201).json({
       message: "Application submitted successfully",
