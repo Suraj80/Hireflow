@@ -68,7 +68,7 @@ export function JobDetailsContent({ job }: JobDetailsContentProps) {
         <div>
           <h2 className="text-sm font-semibold uppercase tracking-[0.2em] text-muted-foreground">Requirements</h2>
           <div
-            className="prose prose-sm mt-4 max-w-none [&>p]:my-0 [&>p]:leading-6 [&>ul]:my-0 [&>ol]:my-0"
+            className="prose prose-sm mt-4 max-w-none prose-headings:font-semibold prose-headings:first:mt-0 prose-p:my-0 prose-p:leading-6 prose-p:text-justify prose-li:my-0 prose-li:leading-6 prose-ul:my-2 prose-ol:my-2 [&_li>p]:my-0 [&_li>p]:text-justify"
             dangerouslySetInnerHTML={{
               __html: job.requirementsHTML || job.descriptionHTML || "<p>No requirements added</p>",
             }}

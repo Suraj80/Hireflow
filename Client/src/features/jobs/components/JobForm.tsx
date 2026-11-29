@@ -488,11 +488,9 @@ export function JobForm({ mode, job = null }: JobFormProps) {
               name="requirementsHTML"
               render={({ field }) => (
                 <FormItem data-job-field="requirementsHTML">
-                  <FormLabel>Requirements</FormLabel>
                   <FormControl>
                     <RichTextEditor value={field.value} onChange={field.onChange} />
                   </FormControl>
-                  <FormDescription>Write the actual expectations, nice-to-haves, and any internal notes you want to capture.</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}

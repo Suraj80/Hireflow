@@ -226,7 +226,7 @@ export default function JobApplicationPage() {
                 <div className="mt-5">
                   <p className="text-sm font-semibold uppercase tracking-[0.2em] text-muted-foreground">Requirements</p>
                   <div
-                    className="prose prose-sm mt-3 max-w-none [&>p]:my-0 [&>p]:leading-6 [&>ul]:my-0 [&>ol]:my-0"
+                    className="prose prose-sm mt-3 max-w-none prose-headings:font-semibold prose-headings:first:mt-0 prose-p:my-0 prose-p:leading-6 prose-li:my-0 prose-li:leading-6 prose-ul:my-2 prose-ol:my-2 [&_li>p]:my-0"
                     dangerouslySetInnerHTML={{
                       __html:
                         job.requirementsHTML ||
@@ -294,7 +294,7 @@ export default function JobApplicationPage() {
                   <Label htmlFor="phone">Phone</Label>
                   <Input
                     id="phone"
-                    placeholder="(555) 000-0000"
+                    placeholder="9876543210"
                     className="mt-1.5"
                     value={form.phone}
                     onChange={handleFieldChange("phone")}
