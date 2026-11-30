@@ -1,13 +1,14 @@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import { StatusBadge } from "@/features/jobs/components/StatusBadge";
 import {
   employmentTypeLabels,
   formatAbsoluteDate,
   formatJobLocation,
   formatJobSalary,
+  jobRequirementsProseClassName,
 } from "@/features/jobs/helpers";
+import { cn } from "@/lib/utils";
 import { Job } from "@/features/jobs/types";
 import { Copy, Globe, Users } from "lucide-react";
 import { toast } from "sonner";
@@ -30,6 +31,28 @@ export function JobDetailsContent({ job }: JobDetailsContentProps) {
         </div>
         <StatusBadge status={job.status} />
       </div>
+
+      {showPublicApplyUrl ? (
+        <div className="rounded-3xl border border-border bg-card p-4">
+          <div className="flex items-center gap-2 text-sm font-medium">
+            <Globe className="h-4 w-4 text-primary" />
+            Public apply URL
+          </div>
+          <p className="mt-3 break-all text-sm text-muted-foreground">{applyUrl}</p>
+          <Button
+            type="button"
+            variant="outline"
+            className="mt-4 w-full rounded-2xl sm:w-auto"
+            onClick={async () => {
+              await navigator.clipboard.writeText(applyUrl);
+              toast.success("Public URL copied");
+            }}
+          >
+            <Copy className="mr-2 h-4 w-4" />
+            Copy apply link
+          </Button>
+        </div>
+      ) : null}
 
       <div className="grid gap-3 rounded-3xl border border-border bg-muted/20 p-4 md:grid-cols-2 xl:grid-cols-3">
         <div>
@@ -71,7 +94,7 @@ export function JobDetailsContent({ job }: JobDetailsContentProps) {
         <div>
           <h2 className="text-sm font-semibold uppercase tracking-[0.2em] text-muted-foreground">Requirements</h2>
           <div
-            className="prose prose-sm mt-4 max-w-none prose-headings:font-semibold prose-headings:first:mt-0 prose-p:my-0 prose-p:leading-6 prose-p:text-justify prose-li:my-0 prose-li:leading-6 prose-ul:my-2 prose-ol:my-2 [&_li>p]:my-0 [&_li>p]:text-justify"
+            className={cn(jobRequirementsProseClassName, "mt-4 prose-p:text-justify [&_li>p]:text-justify")}
             dangerouslySetInnerHTML={{
               __html: job.requirementsHTML || job.descriptionHTML || "<p>No requirements added</p>",
             }}
@@ -92,28 +115,6 @@ export function JobDetailsContent({ job }: JobDetailsContentProps) {
           </div>
         </div>
       </div>
-
-      {showPublicApplyUrl ? (
-        <div className="rounded-3xl border border-border bg-card p-4">
-          <div className="flex items-center gap-2 text-sm font-medium">
-            <Globe className="h-4 w-4 text-primary" />
-            Public apply URL
-          </div>
-          <p className="mt-3 break-all text-sm text-muted-foreground">{applyUrl}</p>
-          <Button
-            type="button"
-            variant="outline"
-            className="mt-4 w-full rounded-2xl"
-            onClick={async () => {
-              await navigator.clipboard.writeText(applyUrl);
-              toast.success("Public URL copied");
-            }}
-          >
-            <Copy className="mr-2 h-4 w-4" />
-            Copy apply link
-          </Button>
-        </div>
-      ) : null}
     </div>
   );
 }

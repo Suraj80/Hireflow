@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import StarterKit from "@tiptap/starter-kit";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { Button } from "@/components/ui/button";
+import { jobRequirementsProseClassName } from "@/features/jobs/helpers";
 import { cn } from "@/lib/utils";
 import {
   Bold,
@@ -28,8 +29,10 @@ export function RichTextEditor({ value, onChange, disabled = false }: RichTextEd
     editable: !disabled,
     editorProps: {
       attributes: {
-        class:
-          "prose prose-sm max-w-none min-h-[260px] px-4 py-4 focus:outline-none prose-headings:font-semibold prose-p:my-0 prose-p:text-foreground prose-li:my-0 prose-li:text-foreground prose-ul:my-0 prose-ol:my-0",
+        class: cn(
+          jobRequirementsProseClassName,
+          "min-h-[260px] px-4 py-4 focus:outline-none",
+        ),
       },
     },
     onUpdate: ({ editor: nextEditor }) => {

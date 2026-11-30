@@ -25,9 +25,12 @@ export const formatJobLocation = (job: Pick<Job, "location" | "workMode" | "remo
   return `${job.location} | ${workModeLabels[workMode]}`;
 };
 
+export const isJobSalaryPublic = (job: Pick<Job, "salaryMin" | "salaryMax" | "showSalary">) =>
+  job.showSalary && (job.salaryMin !== null || job.salaryMax !== null);
+
 export const formatJobSalary = (job: Pick<Job, "salaryMin" | "salaryMax" | "currency" | "showSalary">) => {
-  if (!job.showSalary || (job.salaryMin === null && job.salaryMax === null)) {
-    return "Private";
+  if (!isJobSalaryPublic(job)) {
+    return "Not disclosed";
   }
 
   const formatter = new Intl.NumberFormat("en-US", {
@@ -60,3 +63,7 @@ export const formatRelativeDate = (value: string) => {
   const date = new Date(value);
   return isValid(date) ? formatDistanceToNowStrict(date, { addSuffix: true }) : "Invalid date";
 };
+
+/** Shared typography for job requirements HTML (editor + read-only views). */
+export const jobRequirementsProseClassName =
+  "prose prose-sm max-w-none text-foreground prose-headings:font-semibold prose-headings:text-foreground prose-headings:first:mt-0 prose-h1:mt-4 prose-h1:mb-1.5 prose-h2:mt-4 prose-h2:mb-1 prose-h3:mt-3 prose-h3:mb-1 prose-p:my-0 prose-p:leading-6 prose-p:text-foreground prose-strong:text-foreground prose-li:my-0 prose-li:leading-6 prose-li:text-foreground prose-ul:my-1 prose-ol:my-1 [&_li>p]:my-0 [&_h1+p]:mt-0 [&_h2+p]:mt-0 [&_h3+p]:mt-0 [&_h2+ul]:mt-1 [&_h2+ol]:mt-1";

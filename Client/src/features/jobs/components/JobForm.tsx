@@ -501,7 +501,6 @@ export function JobForm({ mode, job = null }: JobFormProps) {
         <Card id="job-form-skills" className="scroll-mt-24 rounded-[28px] border border-border/80 shadow-sm">
           <CardHeader>
             <CardTitle>Skills</CardTitle>
-            <CardDescription>Capture the concrete skills you want the AI and filters to understand.</CardDescription>
           </CardHeader>
           <CardContent>
             <FormField
@@ -513,10 +512,11 @@ export function JobForm({ mode, job = null }: JobFormProps) {
                     <TagSelector
                       values={field.value}
                       onChange={field.onChange}
-                      placeholder="Add skills"
+                      placeholder="e.g. React, TypeScript"
                       limit={20}
-                      inputClassName="w-[220px] min-w-[220px] flex-none"
-                      rounded={false}
+                      layout="stacked"
+                      showSuggestions={false}
+                      inputClassName="w-full max-w-[220px] sm:w-[220px] sm:flex-none"
                     />
                   </FormControl>
                   <FormMessage />

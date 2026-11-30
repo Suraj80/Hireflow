@@ -30,6 +30,7 @@ import SettingsPage from "./pages/SettingsPage";
 import UsersPage from "./pages/UsersPage";
 import ProfilePage from "./pages/ProfilePage";
 import JobApplicationPage from "./pages/JobApplicationPage";
+import JobApplyFormPage from "./pages/JobApplyFormPage";
 import CandidateStatusPage from "./pages/CandidateStatusPage";
 import NotFound from "./pages/NotFound";
 
@@ -50,6 +51,7 @@ const App = () => (
               <Route path="/signup" element={<Navigate to="/login" replace />} />
               <Route path="/register" element={<Navigate to="/login" replace />} />
               <Route path="/apply/:jobId" element={<JobApplicationPage />} />
+              <Route path="/apply/:jobId/form" element={<JobApplyFormPage />} />
               <Route path="/status/:token" element={<CandidateStatusPage />} />
               <Route path="/offers/:token" element={<PublicOfferPage />} />
 

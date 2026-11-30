@@ -9,7 +9,7 @@ const {
   isApplicantLimitReached,
   listApplicantsCount,
 } = require("../services/job-applicants.service");
-const { getHiringPreferences } = require("../services/workspace-settings.service");
+const { getHiringPreferences, getWorkspaceSettings } = require("../services/workspace-settings.service");
 const {
   jobCreateSchema,
   jobsQuerySchema,
@@ -56,13 +56,14 @@ const normalizeJobInputRequirements = (body = {}, fallbackJob = null) => ({
     [],
 });
 
-const sanitizePublicJob = (job, applicantsCount = 0) => {
+const sanitizePublicJob = (job, applicantsCount = 0, companyName = "") => {
   const normalizedWorkMode = job.workMode || (job.remote ? "remote" : "onsite");
   const requirements = normalizeRequirementsFields(job);
 
   return {
     id: job._id,
     title: job.title,
+    companyName: companyName || "HireFlow",
     department: job.department,
     descriptionHTML: job.descriptionHTML,
     requirementsHTML: requirements.requirementsHTML,
@@ -269,7 +270,9 @@ const getJobById = async (req, res) => {
       return res.status(403).json({ message: "This job is not publicly available" });
     }
 
-    return res.status(200).json(sanitizePublicJob(job, applicantsCount));
+    const workspace = await getWorkspaceSettings();
+
+    return res.status(200).json(sanitizePublicJob(job, applicantsCount, workspace.companyName));
   } catch (error) {
     return res.status(500).json({ message: error.message });
   }

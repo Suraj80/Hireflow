@@ -54,6 +54,7 @@ export type PublicJob = Omit<
   | "hiringManagerUser"
   | "autoClose"
 > & {
+  companyName: string;
   applicantsCount: number;
   maxApplicants: number | null;
   applicationsOpen: boolean;
