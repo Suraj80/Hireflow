@@ -29,6 +29,7 @@ const { sendCandidateStageChangeEmail } = require("../services/email.service");
 const {
   notifyCandidateStageChange,
   notifyNewApplication,
+  removeNotificationsForEntity,
 } = require("../services/notification.service");
 const {
   getResumeScoringValidationError,
@@ -1384,6 +1385,8 @@ const deleteCandidate = async (req, res) => {
       status: candidate.status,
     });
 
+    await removeNotificationsForEntity({ entityType: "candidate", entityId: candidate._id });
+
     return res.status(200).json({ message: "Candidate archived successfully" });
   } catch (error) {
     return res.status(500).json({ message: error.message });
@@ -1520,6 +1523,10 @@ const bulkActionCandidates = async (req, res) => {
 
       if (auditEntry) {
         await recordCandidateAudit(req, candidate, auditEntry.action, auditEntry.description, auditEntry.meta);
+      }
+
+      if (action === "archive") {
+        await removeNotificationsForEntity({ entityType: "candidate", entityId: candidate._id });
       }
 
       if (auditEntry?.action === "stage-moved") {

@@ -195,12 +195,18 @@ export default function CreateOfferPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
-          <Card className="rounded-[28px] border border-border/80 shadow-sm">
+        <div
+          className={
+            showCandidateContext ? "grid gap-6 xl:grid-cols-[1.1fr_0.9fr]" : "grid max-w-none gap-6"
+          }
+        >
+          <Card
+            className={`rounded-[28px] border border-border/80 shadow-sm ${showCandidateContext ? "" : "w-full"}`}
+          >
             <CardHeader>
               <CardTitle>Offer terms</CardTitle>
             </CardHeader>
-            <CardContent className="grid gap-4 md:grid-cols-2">
+            <CardContent className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               <div className="space-y-2">
                 <Label>Candidate</Label>
                 <Select value={form.candidateId} onValueChange={handleCandidateSelect} disabled={Boolean(offerId)}>
@@ -291,7 +297,7 @@ export default function CreateOfferPage() {
                   className="h-11 rounded-2xl"
                 />
               </div>
-              <div className="space-y-2 md:col-span-2">
+              <div className="space-y-2 md:col-span-2 xl:col-span-3">
                 <Label>Offer notes</Label>
                 <Textarea
                   value={form.notes}

@@ -1,7 +1,9 @@
+import { useMemo } from "react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NotificationItem } from "@/features/notifications/types";
+import { cn } from "@/lib/utils";
 import { Bell, Calendar, CheckCircle2, CircleDollarSign, Clock3, UserPlus, X } from "lucide-react";
 
 const getNotificationIcon = (type: string) => {
@@ -65,7 +67,18 @@ export function NotificationsPanel({
   onMarkAllRead,
   onItemClick,
 }: NotificationsPanelProps) {
-  const visibleItems = items.filter((notification) => !notification.readAt);
+  const sortedItems = useMemo(
+    () =>
+      [...items].sort((left, right) => {
+        const leftUnread = left.readAt ? 1 : 0;
+        const rightUnread = right.readAt ? 1 : 0;
+        if (leftUnread !== rightUnread) {
+          return leftUnread - rightUnread;
+        }
+        return new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime();
+      }),
+    [items]
+  );
 
   return (
     <Card className="absolute right-0 top-12 w-80 p-0 shadow-float z-50 animate-scale-in">
@@ -87,18 +100,21 @@ export function NotificationsPanel({
             Loading notifications...
           </div>
         ) : null}
-        {!loading && visibleItems.length === 0 ? (
-          <div className="p-4 text-sm text-muted-foreground">Your inbox is clear right now.</div>
+        {!loading && sortedItems.length === 0 ? (
+          <div className="p-4 text-sm text-muted-foreground">No notifications yet.</div>
         ) : null}
         {!loading &&
-          visibleItems.map((notification) => {
+          sortedItems.map((notification) => {
             const Icon = getNotificationIcon(notification.type);
 
             return (
               <button
                 type="button"
                 key={notification.id}
-                className="flex w-full gap-3 p-3 text-left hover:bg-muted/50 transition-colors border-b border-border last:border-0"
+                className={cn(
+                  "flex w-full gap-3 p-3 text-left transition-colors border-b border-border last:border-0",
+                  notification.readAt ? "opacity-75 hover:bg-muted/40" : "hover:bg-muted/50"
+                )}
                 onClick={() => onItemClick(notification)}
               >
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10">

@@ -15,6 +15,7 @@ const {
   jobsQuerySchema,
   jobUpdateSchema,
 } = require("../validation/job.validation");
+const { removeNotificationsForEntity } = require("../services/notification.service");
 const { buildValidationError } = require("../utils/api-response");
 
 const canManageJob = (job, user) =>
@@ -473,6 +474,8 @@ const deleteJob = async (req, res) => {
         status: job.status,
       },
     });
+
+    await removeNotificationsForEntity({ entityType: "job", entityId: job._id });
 
     return res.status(200).json({ message: "Job archived successfully" });
   } catch (error) {

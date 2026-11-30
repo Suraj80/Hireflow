@@ -1,16 +1,22 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
+  Archive,
   ArrowLeft,
   BrainCircuit,
   BriefcaseBusiness,
   Building2,
   CalendarDays,
+  Ellipsis,
+  FileText,
+  GitBranchPlus,
   Globe2,
   Mail,
   MapPin,
+  PencilLine,
   Phone,
   RotateCw,
+  UserRound,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -30,6 +36,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { AIScoreBadge } from "@/features/candidates/components/AIScoreBadge";
 import { CandidateTimeline } from "@/features/candidates/components/CandidateTimeline";
 import { NotesPanel } from "@/features/candidates/components/NotesPanel";
@@ -286,69 +300,134 @@ export default function CandidateDetailPage() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-2">
-                {canManage && (
-                  <Button className="rounded-2xl" variant="outline" onClick={() => navigate(`/candidates/${candidate.id}/edit`)}>
-                    Edit candidate
-                  </Button>
-                )}
-                {candidate.permissions.canMoveStage && (
-                  <Button
-                    className="rounded-2xl"
-                    variant="outline"
-                    onClick={() => {
-                      setStageValue(candidate.stage);
-                      setStageReason("");
-                      setStageOpen(true);
-                    }}
-                  >
-                    Move stage
-                  </Button>
-                )}
-                {candidate.permissions.canScheduleInterview && (
-                  <Button
-                    className="rounded-2xl"
-                    variant="outline"
-                    onClick={() => {
-                      setInterviewDate("");
-                      setInterviewers([]);
-                      setInterviewMode("Virtual");
-                      setInterviewStatus("Scheduled");
-                      setInterviewFeedback("");
-                      setInterviewOpen(true);
-                    }}
-                  >
-                    Schedule interview
-                  </Button>
-                )}
-                {candidate.permissions.canEdit && (
-                  <Button className="rounded-2xl" variant="outline" onClick={() => navigate(`/offers/new?candidateId=${candidate.id}`)}>
-                    Create offer
-                  </Button>
-                )}
-                {candidate.permissions.canAssignRecruiter && (
-                  <Button
-                    className="rounded-2xl"
-                    variant="outline"
-                    onClick={() => {
-                      setRecruiterValue(candidate.recruiterAssigned?.id || "unassigned");
-                      setRecruiterOpen(true);
-                    }}
-                  >
-                    Assign recruiter
-                  </Button>
-                )}
-                {candidate.permissions.canArchive && (
-                  <Button className="rounded-2xl" variant="outline" onClick={() => void handleArchive()}>
-                    Archive
-                  </Button>
-                )}
-                {candidate.permissions.canEdit && candidate.resumeUrl && (
-                  <Button className="rounded-2xl" variant="outline" disabled={working} onClick={() => void handleRescore()}>
-                    <RotateCw className="mr-2 h-4 w-4" />
-                    Re-score
-                  </Button>
-                )}
+              <div className="flex flex-wrap items-center justify-end gap-1.5">
+                {canManage ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className="h-10 w-10 rounded-2xl"
+                        onClick={() => navigate(`/candidates/${candidate.id}/edit`)}
+                      >
+                        <PencilLine className="h-4 w-4" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Edit candidate</TooltipContent>
+                  </Tooltip>
+                ) : null}
+                {candidate.permissions.canMoveStage ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className="h-10 w-10 rounded-2xl"
+                        onClick={() => {
+                          setStageValue(candidate.stage);
+                          setStageReason("");
+                          setStageOpen(true);
+                        }}
+                      >
+                        <GitBranchPlus className="h-4 w-4" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Move stage</TooltipContent>
+                  </Tooltip>
+                ) : null}
+                {candidate.permissions.canScheduleInterview ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className="h-10 w-10 rounded-2xl"
+                        onClick={() => {
+                          setInterviewDate("");
+                          setInterviewers([]);
+                          setInterviewMode("Virtual");
+                          setInterviewStatus("Scheduled");
+                          setInterviewFeedback("");
+                          setInterviewOpen(true);
+                        }}
+                      >
+                        <CalendarDays className="h-4 w-4" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Schedule interview</TooltipContent>
+                  </Tooltip>
+                ) : null}
+                {candidate.permissions.canEdit ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className="h-10 w-10 rounded-2xl"
+                        onClick={() => navigate(`/offers/new?candidateId=${candidate.id}`)}
+                      >
+                        <FileText className="h-4 w-4" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Create offer</TooltipContent>
+                  </Tooltip>
+                ) : null}
+                {candidate.permissions.canAssignRecruiter ||
+                candidate.permissions.canArchive ||
+                (candidate.permissions.canEdit && candidate.resumeUrl) ? (
+                  <DropdownMenu>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <DropdownMenuTrigger asChild>
+                          <Button type="button" variant="outline" size="icon" className="h-10 w-10 rounded-2xl">
+                            <Ellipsis className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                      </TooltipTrigger>
+                      <TooltipContent>More actions</TooltipContent>
+                    </Tooltip>
+                    <DropdownMenuContent align="end" className="w-52 rounded-2xl">
+                      {candidate.permissions.canAssignRecruiter ? (
+                        <DropdownMenuItem
+                          className="rounded-xl"
+                          onClick={() => {
+                            setRecruiterValue(candidate.recruiterAssigned?.id || "unassigned");
+                            setRecruiterOpen(true);
+                          }}
+                        >
+                          <UserRound className="mr-2 h-4 w-4" />
+                          Assign recruiter
+                        </DropdownMenuItem>
+                      ) : null}
+                      {candidate.permissions.canEdit && candidate.resumeUrl ? (
+                        <DropdownMenuItem
+                          className="rounded-xl"
+                          disabled={working}
+                          onClick={() => void handleRescore()}
+                        >
+                          <RotateCw className="mr-2 h-4 w-4" />
+                          Re-score resume
+                        </DropdownMenuItem>
+                      ) : null}
+                      {candidate.permissions.canArchive ? (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            className="rounded-xl text-destructive focus:text-destructive"
+                            onClick={() => void handleArchive()}
+                          >
+                            <Archive className="mr-2 h-4 w-4" />
+                            Archive
+                          </DropdownMenuItem>
+                        </>
+                      ) : null}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                ) : null}
               </div>
             </div>
 

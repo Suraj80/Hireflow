@@ -1,4 +1,5 @@
 const Notification = require("../models/Notification");
+const { filterNotificationsWithActiveEntities } = require("../services/notification.service");
 
 const normalizeUser = (user) => {
   if (!user) {
@@ -32,17 +33,24 @@ const listNotifications = async (req, res) => {
   try {
     const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 12));
 
-    const [items, unreadCount] = await Promise.all([
+    const [items, unreadItems] = await Promise.all([
       Notification.find({ recipientId: req.user.id })
         .populate("actorId", "name email role")
         .sort({ createdAt: -1 })
         .limit(limit),
-      Notification.countDocuments({ recipientId: req.user.id, readAt: null }),
+      Notification.find({ recipientId: req.user.id, readAt: null })
+        .sort({ createdAt: -1 })
+        .limit(200),
+    ]);
+
+    const [activeItems, activeUnreadItems] = await Promise.all([
+      filterNotificationsWithActiveEntities(items),
+      filterNotificationsWithActiveEntities(unreadItems),
     ]);
 
     return res.status(200).json({
-      items: items.map(mapNotification),
-      unreadCount,
+      items: activeItems.map(mapNotification),
+      unreadCount: activeUnreadItems.length,
     });
   } catch (error) {
     return res.status(500).json({ message: error.message });
@@ -65,14 +73,17 @@ const markNotificationRead = async (req, res) => {
       return res.status(404).json({ message: "Notification not found" });
     }
 
-    const unreadCount = await Notification.countDocuments({
+    const unreadItems = await Notification.find({
       recipientId: req.user.id,
       readAt: null,
-    });
+    })
+      .sort({ createdAt: -1 })
+      .limit(200);
+    const activeUnreadItems = await filterNotificationsWithActiveEntities(unreadItems);
 
     return res.status(200).json({
       item: mapNotification(notification),
-      unreadCount,
+      unreadCount: activeUnreadItems.length,
     });
   } catch (error) {
     return res.status(500).json({ message: error.message });

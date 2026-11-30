@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   closestCenter,
   DndContext,
@@ -11,7 +11,7 @@ import {
   useSensors,
 } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
-import { AlertCircle, ArrowRightLeft, Brain, GripVertical, Sparkles, Users2 } from "lucide-react";
+import { AlertCircle, Brain, GripVertical, Users2 } from "lucide-react";
 import { useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { useAuth } from "@/components/AuthProvider";
@@ -20,12 +20,10 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { candidatesApi } from "@/features/candidates/api";
 import {
-  averageAiScore,
   formatRelative,
   getCandidateInitials,
   groupCandidatesByStage,
@@ -33,7 +31,7 @@ import {
   stageOrder,
   stageToneClass,
 } from "@/features/candidates/helpers";
-import { Candidate, CandidateBulkActionPayload, CandidateFilters, CandidateJobSummary, CandidateStage } from "@/features/candidates/types";
+import { Candidate, CandidateFilters, CandidateJobSummary, CandidateStage } from "@/features/candidates/types";
 import { defaultCandidateFilters } from "@/features/candidates/store";
 import { cn } from "@/lib/utils";
 
@@ -49,23 +47,17 @@ const stageDescriptions: Record<CandidateStage, string> = {
 type PipelineCardProps = {
   candidate: Candidate;
   canManageCandidates: boolean;
-  selected: boolean;
-  onToggleSelected: (candidateId: string, checked: boolean) => void;
 };
 
 type PipelineColumnProps = {
   stage: CandidateStage;
   candidates: Candidate[];
   canManageCandidates: boolean;
-  selectedIds: string[];
-  onToggleSelected: (candidateId: string, checked: boolean) => void;
-  onToggleColumn: (stage: CandidateStage, checked: boolean) => void;
 };
 
 function LoadingState() {
   return (
     <div className="space-y-4">
-      <Skeleton className="h-32 rounded-[28px]" />
       <div className="flex gap-4 overflow-hidden">
         {stageOrder.map((stage) => (
           <Skeleton key={stage} className="h-[560px] min-w-[320px] rounded-[28px]" />
@@ -119,82 +111,89 @@ async function fetchAllCandidates(filters: CandidateFilters) {
   };
 }
 
-function PipelineCard({ candidate, canManageCandidates, selected, onToggleSelected }: PipelineCardProps) {
+function PipelineCardBody({
+  candidate,
+  dragHandle,
+}: {
+  candidate: Candidate;
+  dragHandle?: ReactNode;
+}) {
+  return (
+    <CardContent className="space-y-4 p-4">
+      <div className="flex items-start gap-3">
+        <Avatar className="mt-0.5 h-10 w-10">
+          <AvatarFallback className="text-xs gradient-primary text-primary-foreground">
+            {getCandidateInitials(candidate.name)}
+          </AvatarFallback>
+        </Avatar>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold">{candidate.name}</p>
+              <p className="truncate text-xs text-muted-foreground">{candidate.job?.title || "Unassigned job"}</p>
+            </div>
+            {dragHandle}
+          </div>
+
+          <div className="mt-3 flex flex-wrap gap-2">
+            {typeof candidate.aiScore === "number" ? (
+              <Badge
+                variant="outline"
+                className={`rounded-full border px-2.5 py-1 text-xs ${scoreToneClass(candidate.aiScore)}`}
+              >
+                <Brain className="mr-1 h-3 w-3" />
+                {candidate.aiScore}
+              </Badge>
+            ) : null}
+            {candidate.job?.department ? (
+              <Badge variant="outline" className="rounded-full px-2.5 py-1 text-xs">
+                {candidate.job.department}
+              </Badge>
+            ) : null}
+          </div>
+
+          <div className="mt-3 grid gap-1 text-xs text-muted-foreground">
+            <p>{candidate.updatedAt ? `Updated ${formatRelative(candidate.updatedAt)}` : "Recently updated"}</p>
+          </div>
+        </div>
+      </div>
+    </CardContent>
+  );
+}
+
+function PipelineCard({ candidate, canManageCandidates }: PipelineCardProps) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: candidate.id,
     disabled: !canManageCandidates,
   });
 
+  const dragHandle = canManageCandidates ? (
+    <button
+      type="button"
+      className="mt-0.5 rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+      aria-label={`Drag ${candidate.name}`}
+      {...listeners}
+      {...attributes}
+    >
+      <GripVertical className="h-4 w-4" />
+    </button>
+  ) : null;
+
   return (
     <Card
       ref={setNodeRef}
-      style={{ transform: CSS.Translate.toString(transform) }}
+      style={{
+        transform: isDragging ? undefined : CSS.Translate.toString(transform),
+      }}
       className={cn(
-        "border border-border/80 transition-all",
-        canManageCandidates && "hover:-translate-y-0.5 hover:shadow-md",
-        isDragging && "opacity-40 shadow-xl ring-2 ring-primary/20",
-        selected && "border-primary/40 ring-2 ring-primary/15"
+        "border border-border/80 transition-shadow",
+        canManageCandidates && !isDragging && "hover:-translate-y-0.5 hover:shadow-md",
+        isDragging && "border-dashed border-border/50 bg-muted/20 shadow-none"
       )}
     >
-      <CardContent className="space-y-4 p-4">
-        <div className="flex items-start gap-3">
-          {canManageCandidates ? (
-            <Checkbox
-              checked={selected}
-              onCheckedChange={(checked) => onToggleSelected(candidate.id, Boolean(checked))}
-              aria-label={`Select ${candidate.name}`}
-              className="mt-1"
-            />
-          ) : null}
-          <Avatar className="mt-0.5 h-10 w-10">
-            <AvatarFallback className="text-xs gradient-primary text-primary-foreground">
-              {getCandidateInitials(candidate.name)}
-            </AvatarFallback>
-          </Avatar>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold">{candidate.name}</p>
-                <p className="truncate text-xs text-muted-foreground">
-                  {candidate.job?.title || "Unassigned job"}
-                </p>
-              </div>
-              {canManageCandidates ? (
-                <button
-                  type="button"
-                  className="mt-0.5 rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                  aria-label={`Drag ${candidate.name}`}
-                  {...listeners}
-                  {...attributes}
-                >
-                  <GripVertical className="h-4 w-4" />
-                </button>
-              ) : null}
-            </div>
-
-            <div className="mt-3 flex flex-wrap gap-2">
-              {typeof candidate.aiScore === "number" ? (
-                <Badge
-                  variant="outline"
-                  className={`rounded-full border px-2.5 py-1 text-xs ${scoreToneClass(candidate.aiScore)}`}
-                >
-                  <Brain className="mr-1 h-3 w-3" />
-                  {candidate.aiScore}
-                </Badge>
-              ) : null}
-              {candidate.job?.department ? (
-                <Badge variant="outline" className="rounded-full px-2.5 py-1 text-xs">
-                  {candidate.job.department}
-                </Badge>
-              ) : null}
-            </div>
-
-            <div className="mt-3 grid gap-1 text-xs text-muted-foreground">
-              <p>{candidate.updatedAt ? `Updated ${formatRelative(candidate.updatedAt)}` : "Recently updated"}</p>
-            </div>
-          </div>
-        </div>
-      </CardContent>
+      <div className={cn(isDragging && "invisible")}>
+        <PipelineCardBody candidate={candidate} dragHandle={dragHandle} />
+      </div>
     </Card>
   );
 }
@@ -205,28 +204,30 @@ function DragPreview({ candidate }: { candidate: Candidate | null }) {
   }
 
   return (
-    <div className="w-[300px] rotate-1 rounded-[22px] border border-border/80 bg-card shadow-2xl">
-      <PipelineCard
-        candidate={candidate}
-        canManageCandidates={false}
-        selected={false}
-        onToggleSelected={() => undefined}
-      />
-    </div>
+    <Card className="w-[min(300px,90vw)] cursor-grabbing border border-border/80 bg-card shadow-2xl ring-2 ring-primary/15">
+      <PipelineCardBody candidate={candidate} />
+    </Card>
   );
 }
 
-function PipelineColumn({
-  stage,
-  candidates,
-  canManageCandidates,
-  selectedIds,
-  onToggleSelected,
-  onToggleColumn,
-}: PipelineColumnProps) {
+const resolveDropStage = (
+  overId: string | undefined,
+  candidates: Candidate[]
+): CandidateStage | undefined => {
+  if (!overId) {
+    return undefined;
+  }
+
+  if (stageOrder.includes(overId as CandidateStage)) {
+    return overId as CandidateStage;
+  }
+
+  const overCandidate = candidates.find((item) => item.id === overId);
+  return overCandidate?.stage;
+};
+
+function PipelineColumn({ stage, candidates, canManageCandidates }: PipelineColumnProps) {
   const { setNodeRef, isOver } = useDroppable({ id: stage });
-  const selectedInStage = candidates.filter((candidate) => selectedIds.includes(candidate.id)).length;
-  const allSelected = candidates.length > 0 && selectedInStage === candidates.length;
 
   return (
     <div className="min-w-[320px] flex-1">
@@ -236,15 +237,7 @@ function PipelineColumn({
           <h3 className="text-sm font-semibold">{stage}</h3>
           <p className="text-xs text-muted-foreground">{stageDescriptions[stage]}</p>
         </div>
-        {canManageCandidates ? (
-          <Checkbox
-            checked={allSelected}
-            onCheckedChange={(checked) => onToggleColumn(stage, Boolean(checked))}
-            aria-label={`Select all candidates in ${stage}`}
-            className="ml-auto"
-          />
-        ) : null}
-        <Badge variant="secondary" className="h-6 rounded-full px-2.5 text-xs">
+        <Badge variant="secondary" className="ml-auto h-6 rounded-full px-2.5 text-xs">
           {candidates.length}
         </Badge>
       </div>
@@ -257,13 +250,7 @@ function PipelineColumn({
         )}
       >
         {candidates.map((candidate) => (
-          <PipelineCard
-            key={candidate.id}
-            candidate={candidate}
-            canManageCandidates={canManageCandidates}
-            selected={selectedIds.includes(candidate.id)}
-            onToggleSelected={onToggleSelected}
-          />
+          <PipelineCard key={candidate.id} candidate={candidate} canManageCandidates={canManageCandidates} />
         ))}
       </div>
     </div>
@@ -282,9 +269,6 @@ export default function PipelinePage() {
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [bulkStage, setBulkStage] = useState<CandidateStage>("Screening");
-  const [working, setWorking] = useState(false);
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
@@ -313,9 +297,6 @@ export default function PipelinePage() {
         if (!ignore) {
           setCandidates(candidatesResponse.items);
           setJobOptions(candidatesResponse.filters.jobs || []);
-          setSelectedIds((current) =>
-            current.filter((candidateId) => candidatesResponse.items.some((candidate) => candidate.id === candidateId))
-          );
         }
       } catch (loadError) {
         if (!ignore) {
@@ -340,33 +321,15 @@ export default function PipelinePage() {
     () => candidates.find((candidate) => candidate.id === activeDragId) || null,
     [activeDragId, candidates]
   );
-  const visibleSelectedCandidates = useMemo(
-    () => candidates.filter((candidate) => selectedIds.includes(candidate.id)),
-    [candidates, selectedIds]
-  );
-  const visibleSelectedCount = visibleSelectedCandidates.length;
-  const averageSelectedScore = useMemo(() => averageAiScore(visibleSelectedCandidates), [visibleSelectedCandidates]);
+  const moveCandidateStage = async (candidateId: string, nextStage: CandidateStage) => {
+    if (!canManageCandidates) {
+      return;
+    }
 
-  const toggleSelected = (candidateId: string, checked: boolean) => {
-    setSelectedIds((current) =>
-      checked ? Array.from(new Set([...current, candidateId])) : current.filter((item) => item !== candidateId)
-    );
-  };
-
-  const toggleColumn = (stage: CandidateStage, checked: boolean) => {
-    const columnIds = groupedCandidates[stage].map((candidate) => candidate.id);
-    setSelectedIds((current) =>
-      checked
-        ? Array.from(new Set([...current, ...columnIds]))
-        : current.filter((candidateId) => !columnIds.includes(candidateId))
-    );
-  };
-
-  const applyOptimisticStage = (candidateIds: string[], nextStage: CandidateStage) => {
-    const movedIds = new Set(candidateIds);
+    const snapshot = candidates;
     setCandidates((current) =>
       current.map((candidate) =>
-        movedIds.has(candidate.id)
+        candidate.id === candidateId
           ? {
               ...candidate,
               stage: nextStage,
@@ -375,48 +338,19 @@ export default function PipelinePage() {
           : candidate
       )
     );
-  };
-
-  const moveCandidates = async (candidateIds: string[], nextStage: CandidateStage, reason = "") => {
-    if (!canManageCandidates || candidateIds.length === 0) {
-      return;
-    }
-
-    const snapshot = candidates;
-    setWorking(true);
-    applyOptimisticStage(candidateIds, nextStage);
 
     try {
-      if (candidateIds.length === 1) {
-        const updatedCandidate = await candidatesApi.moveStage(candidateIds[0], { stage: nextStage, reason });
-        setCandidates((current) =>
-          current.map((candidate) => (candidate.id === updatedCandidate.id ? updatedCandidate : candidate))
-        );
-      } else {
-        const payload: CandidateBulkActionPayload = {
-          action: "move-stage",
-          candidateIds,
-          stage: nextStage,
-          reason,
-        };
-        await candidatesApi.bulkAction(payload);
-        const refreshed = await fetchAllCandidates(filters);
-        setCandidates(refreshed.items);
-        setSelectedIds((current) =>
-          current.filter((candidateId) => refreshed.items.some((candidate) => candidate.id === candidateId))
-        );
-      }
-
-      toast.success(
-        candidateIds.length === 1
-          ? `Candidate moved to ${nextStage}`
-          : `${candidateIds.length} candidates moved to ${nextStage}`
+      const updatedCandidate = await candidatesApi.moveStage(candidateId, {
+        stage: nextStage,
+        reason: "Moved from pipeline board",
+      });
+      setCandidates((current) =>
+        current.map((candidate) => (candidate.id === updatedCandidate.id ? updatedCandidate : candidate))
       );
+      toast.success(`Candidate moved to ${nextStage}`);
     } catch (moveError) {
       setCandidates(snapshot);
       toast.error(moveError instanceof Error ? moveError.message : "Unable to update candidate stage");
-    } finally {
-      setWorking(false);
     }
   };
 
@@ -424,14 +358,14 @@ export default function PipelinePage() {
     setActiveDragId(null);
 
     const candidateId = String(event.active.id);
-    const nextStage = event.over?.id as CandidateStage | undefined;
+    const nextStage = resolveDropStage(event.over ? String(event.over.id) : undefined, candidates);
     const currentCandidate = candidates.find((candidate) => candidate.id === candidateId);
 
     if (!currentCandidate || !nextStage || currentCandidate.stage === nextStage) {
       return;
     }
 
-    await moveCandidates([candidateId], nextStage, "Moved from pipeline board");
+    await moveCandidateStage(candidateId, nextStage);
   };
 
   return (
@@ -440,7 +374,7 @@ export default function PipelinePage() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Pipeline</h1>
           <p className="mt-1 text-muted-foreground">
-            Move candidates across the funnel and manage bulk stage updates from one board.
+            Drag candidates between columns to update their pipeline stage.
           </p>
         </div>
         <div className="w-full max-w-xs">
@@ -459,53 +393,6 @@ export default function PipelinePage() {
           </Select>
         </div>
       </div>
-
-      <Card className="rounded-[28px] border border-border/80 shadow-sm">
-        <CardContent className="flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <ArrowRightLeft className="h-4 w-4 text-primary" />
-              <p className="font-medium">Bulk stage move</p>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              {visibleSelectedCount > 0
-                ? `${visibleSelectedCount} candidates selected${averageSelectedScore !== null ? ` • avg AI ${averageSelectedScore}` : ""}`
-                : "Select candidates across one or more columns, then move them together."}
-            </p>
-          </div>
-
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <Select value={bulkStage} onValueChange={(value) => setBulkStage(value as CandidateStage)}>
-              <SelectTrigger className="h-11 min-w-[180px] rounded-2xl">
-                <SelectValue placeholder="Move selected to" />
-              </SelectTrigger>
-              <SelectContent>
-                {stageOrder.map((stage) => (
-                  <SelectItem key={stage} value={stage}>
-                    {stage}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Button
-              className="h-11 rounded-2xl"
-              disabled={!canManageCandidates || visibleSelectedCount === 0 || working}
-              onClick={() => void moveCandidates(selectedIds, bulkStage, "Bulk moved from pipeline board")}
-            >
-              <Sparkles className="mr-2 h-4 w-4" />
-              Move selected
-            </Button>
-            <Button
-              variant="outline"
-              className="h-11 rounded-2xl"
-              disabled={visibleSelectedCount === 0}
-              onClick={() => setSelectedIds([])}
-            >
-              Clear selection
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
 
       {loading ? (
         <LoadingState />
@@ -537,13 +424,10 @@ export default function PipelinePage() {
                 stage={stage}
                 candidates={groupedCandidates[stage]}
                 canManageCandidates={canManageCandidates}
-                selectedIds={selectedIds}
-                onToggleSelected={toggleSelected}
-                onToggleColumn={toggleColumn}
               />
             ))}
           </div>
-          <DragOverlay>
+          <DragOverlay dropAnimation={null}>
             <DragPreview candidate={activeDragCandidate} />
           </DragOverlay>
         </DndContext>

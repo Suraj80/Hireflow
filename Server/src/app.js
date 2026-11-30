@@ -36,7 +36,11 @@ app.use((req, _res, next) => {
   req.requestId = req.headers["x-request-id"] || `req-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   next();
 });
-app.use(helmet());
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+  })
+);
 app.use(compression());
 app.use(
   morgan(process.env.NODE_ENV === "production" ? "combined" : "dev", {

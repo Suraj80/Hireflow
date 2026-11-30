@@ -15,6 +15,7 @@ const {
 const {
   notifyCandidateStageChange,
   notifyInterviewEvent,
+  removeNotificationsForEntity,
 } = require("../services/notification.service");
 const {
   feedbackStatusOptions,
@@ -1141,15 +1142,7 @@ const deleteInterview = async (req, res) => {
       Job.findById(interview.jobId).select("title"),
     ]);
 
-    await notifyInterviewEvent({
-      interview,
-      candidate,
-      job,
-      actorId: req.user.id,
-      type: "interview-deleted",
-      title: "Interview deleted",
-      message: `${candidate?.name || "Candidate"}'s ${interview.round} interview was removed from active schedules.`,
-    });
+    await removeNotificationsForEntity({ entityType: "interview", entityId: interview._id });
 
     await removeInterviewCalendarEvent({
       interview,

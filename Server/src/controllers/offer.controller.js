@@ -12,6 +12,7 @@ const { streamOfferPdf } = require("../services/offer-pdf.service");
 const {
   notifyCandidateStageChange,
   notifyOfferEvent,
+  removeNotificationsForEntity,
 } = require("../services/notification.service");
 const {
   offerCreateSchema,
@@ -848,6 +849,8 @@ const deleteOffer = async (req, res) => {
         candidateId: offer.candidateId,
       },
     });
+
+    await removeNotificationsForEntity({ entityType: "offer", entityId: offer._id });
 
     return res.status(200).json({ message: "Offer deleted" });
   } catch (error) {

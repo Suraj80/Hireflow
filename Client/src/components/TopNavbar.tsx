@@ -38,7 +38,7 @@ export function TopNavbar() {
 
     try {
       const response = await notificationsApi.list();
-      setNotifications(response.items.filter((item) => !item.readAt));
+      setNotifications(response.items);
       setUnreadCount(response.unreadCount);
     } finally {
       setNotificationsLoading(false);
@@ -60,15 +60,20 @@ export function TopNavbar() {
       return;
     }
 
-    setNotifications((current) => current.filter((notification) => notification.id !== notificationId));
+    const optimisticReadAt = new Date().toISOString();
+    setNotifications((current) =>
+      current.map((notification) =>
+        notification.id === notificationId ? { ...notification, readAt: optimisticReadAt } : notification
+      )
+    );
     setUnreadCount((current) => Math.max(0, current - 1));
 
     try {
       const response = await notificationsApi.markRead(notificationId);
       setUnreadCount(response.unreadCount);
-      if (!response.item.readAt) {
-        setNotifications((current) => [response.item, ...current.filter((notification) => notification.id !== notificationId)]);
-      }
+      setNotifications((current) =>
+        current.map((notification) => (notification.id === notificationId ? response.item : notification))
+      );
     } catch (_error) {
       await loadNotifications();
     }
@@ -78,10 +83,13 @@ export function TopNavbar() {
     const destination = getNotificationNavigation(notification, user?.role);
 
     setShowNotifications(false);
-    await handleMarkRead(notification.id);
+    if (!notification.readAt) {
+      await handleMarkRead(notification.id);
+    }
 
     if (!destination) {
-      toast.message("No linked page for this notification");
+      toast.message("This notification is no longer linked to an active record");
+      void loadNotifications();
       return;
     }
 
@@ -102,7 +110,10 @@ export function TopNavbar() {
       return;
     }
 
-    setNotifications([]);
+    const readAt = new Date().toISOString();
+    setNotifications((current) =>
+      current.map((notification) => (notification.readAt ? notification : { ...notification, readAt }))
+    );
     setUnreadCount(0);
 
     try {
@@ -129,12 +140,6 @@ export function TopNavbar() {
       window.clearInterval(interval);
     };
   }, [user]);
-
-  useEffect(() => {
-    if (showNotifications && unreadCount === 0) {
-      setNotifications([]);
-    }
-  }, [showNotifications, unreadCount]);
 
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center gap-4 border-b border-border bg-card/80 backdrop-blur-sm px-4">
