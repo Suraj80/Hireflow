@@ -179,7 +179,19 @@ export const candidatesApi = {
     formData.append("lastName", payload.lastName);
     formData.append("email", payload.email);
     formData.append("phone", payload.phone);
+    formData.append("altPhone", payload.altPhone);
+    formData.append("location", payload.location);
     formData.append("linkedin", payload.linkedin);
+    formData.append("portfolio", payload.portfolio);
+    formData.append("currentCompany", payload.currentCompany);
+    formData.append("currentRole", payload.currentRole);
+    formData.append("referredBy", payload.referredBy);
+    formData.append(
+      "expectedSalary",
+      payload.expectedSalary === null ? "" : String(payload.expectedSalary),
+    );
+    formData.append("noticePeriod", payload.noticePeriod);
+    formData.append("workAuthorization", payload.workAuthorization);
     formData.append("coverLetter", payload.coverLetter);
     formData.append("resume", payload.resume);
     if (payload.coverLetterFile) {
@@ -189,11 +201,6 @@ export const candidatesApi = {
     const response = await api.post<PublicCandidateApplicationResponse>(
       `/candidates/public/apply/${jobId}`,
       formData,
-      {
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
-      }
     );
 
     return response.data;

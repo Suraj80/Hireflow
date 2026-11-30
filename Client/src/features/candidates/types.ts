@@ -231,7 +231,16 @@ export type PublicCandidateApplicationPayload = {
   lastName: string;
   email: string;
   phone: string;
+  altPhone: string;
+  location: string;
   linkedin: string;
+  portfolio: string;
+  currentCompany: string;
+  currentRole: string;
+  referredBy: string;
+  expectedSalary: number | null;
+  noticePeriod: string;
+  workAuthorization: string;
   coverLetter: string;
   resume: File;
   coverLetterFile?: File | null;

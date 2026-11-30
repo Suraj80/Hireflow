@@ -5,7 +5,15 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { candidatesApi } from "@/features/candidates/api";
+import { candidateWorkAuthorizationOptions } from "@/features/candidates/schema";
 import { jobsApi } from "@/features/jobs/api";
 import { PublicJob } from "@/features/jobs/types";
 
@@ -14,7 +22,16 @@ type ApplyFormState = {
   lastName: string;
   email: string;
   phone: string;
+  altPhone: string;
+  location: string;
   linkedin: string;
+  portfolio: string;
+  currentCompany: string;
+  currentRole: string;
+  referredBy: string;
+  expectedSalary: string;
+  noticePeriod: string;
+  workAuthorization: string;
   coverLetter: string;
   resume: File | null;
   coverLetterFile: File | null;
@@ -25,11 +42,22 @@ const defaultFormState: ApplyFormState = {
   lastName: "",
   email: "",
   phone: "",
+  altPhone: "",
+  location: "",
   linkedin: "",
+  portfolio: "",
+  currentCompany: "",
+  currentRole: "",
+  referredBy: "",
+  expectedSalary: "",
+  noticePeriod: "",
+  workAuthorization: "",
   coverLetter: "",
   resume: null,
   coverLetterFile: null,
 };
+
+const fieldClassName = "mt-1.5 h-11 rounded-2xl";
 
 export default function JobApplyFormPage() {
   const { jobId = "" } = useParams();
@@ -88,7 +116,7 @@ export default function JobApplyFormPage() {
   }, [form.coverLetterFile]);
 
   const handleFieldChange =
-    (field: Exclude<keyof ApplyFormState, "resume" | "coverLetterFile">) =>
+    (field: Exclude<keyof ApplyFormState, "resume" | "coverLetterFile" | "workAuthorization">) =>
     (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       setForm((current) => ({ ...current, [field]: event.target.value }));
     };
@@ -109,6 +137,12 @@ export default function JobApplyFormPage() {
       return;
     }
 
+    const parsedSalary = form.expectedSalary.trim() === "" ? null : Number(form.expectedSalary);
+    if (parsedSalary !== null && (Number.isNaN(parsedSalary) || parsedSalary < 0)) {
+      setError("Enter a valid expected salary.");
+      return;
+    }
+
     try {
       setSubmitting(true);
       setError(null);
@@ -117,7 +151,16 @@ export default function JobApplyFormPage() {
         lastName: form.lastName.trim(),
         email: form.email.trim(),
         phone: form.phone.trim(),
+        altPhone: form.altPhone.trim(),
+        location: form.location.trim(),
         linkedin: form.linkedin.trim(),
+        portfolio: form.portfolio.trim(),
+        currentCompany: form.currentCompany.trim(),
+        currentRole: form.currentRole.trim(),
+        referredBy: form.referredBy.trim(),
+        expectedSalary: parsedSalary,
+        noticePeriod: form.noticePeriod.trim(),
+        workAuthorization: form.workAuthorization,
         coverLetter: form.coverLetter.trim(),
         resume: form.resume,
         coverLetterFile: form.coverLetterFile,
@@ -131,6 +174,8 @@ export default function JobApplyFormPage() {
       setForm(defaultFormState);
     } catch (submitError) {
       const message =
+        (submitError as { response?: { data?: { message?: string; errors?: { message?: string }[] } } })
+          ?.response?.data?.errors?.[0]?.message ||
         (submitError as { response?: { data?: { message?: string } } })?.response?.data?.message ||
         (submitError instanceof Error ? submitError.message : "Unable to submit application");
       setError(message);
@@ -183,7 +228,7 @@ export default function JobApplyFormPage() {
         </div>
       </nav>
 
-      <div className="container max-w-2xl py-12">
+      <div className="container max-w-3xl py-12">
         {loading ? (
           <Card className="border border-border">
             <CardContent className="flex items-center gap-3 p-8 text-muted-foreground">
@@ -214,85 +259,223 @@ export default function JobApplyFormPage() {
               <CardTitle className="text-lg">Apply for {job.title}</CardTitle>
               <p className="text-sm text-muted-foreground">{job.companyName}</p>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <fieldset disabled={!applicationsOpen || submitting} className="space-y-4 disabled:opacity-60">
-                <div className="grid gap-4 sm:grid-cols-2">
+            <CardContent className="space-y-8">
+              <fieldset disabled={!applicationsOpen || submitting} className="space-y-8 disabled:opacity-60">
+                <section className="space-y-4">
                   <div>
-                    <Label htmlFor="fname">First Name *</Label>
-                    <Input
-                      id="fname"
-                      placeholder="John"
-                      className="mt-1.5"
-                      value={form.firstName}
-                      onChange={handleFieldChange("firstName")}
-                    />
+                    <h2 className="text-base font-semibold">Basic information</h2>
+                    <p className="text-sm text-muted-foreground">Contact details used for this application.</p>
+                  </div>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div>
+                      <Label htmlFor="fname">First name *</Label>
+                      <Input
+                        id="fname"
+                        placeholder="John"
+                        className={fieldClassName}
+                        value={form.firstName}
+                        onChange={handleFieldChange("firstName")}
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="lname">Last name *</Label>
+                      <Input
+                        id="lname"
+                        placeholder="Doe"
+                        className={fieldClassName}
+                        value={form.lastName}
+                        onChange={handleFieldChange("lastName")}
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <Label htmlFor="email">Email *</Label>
+                      <Input
+                        id="email"
+                        type="email"
+                        placeholder="john@example.com"
+                        className={fieldClassName}
+                        value={form.email}
+                        onChange={handleFieldChange("email")}
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="phone">Phone</Label>
+                      <Input
+                        id="phone"
+                        placeholder="98765 43210"
+                        className={fieldClassName}
+                        value={form.phone}
+                        onChange={handleFieldChange("phone")}
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="altPhone">Alternate phone</Label>
+                      <Input
+                        id="altPhone"
+                        placeholder="91234 56789"
+                        className={fieldClassName}
+                        value={form.altPhone}
+                        onChange={handleFieldChange("altPhone")}
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <Label htmlFor="location">Current location</Label>
+                      <Input
+                        id="location"
+                        placeholder="Pune, India"
+                        className={fieldClassName}
+                        value={form.location}
+                        onChange={handleFieldChange("location")}
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="linkedin">LinkedIn URL</Label>
+                      <Input
+                        id="linkedin"
+                        placeholder="https://linkedin.com/in/..."
+                        className={fieldClassName}
+                        value={form.linkedin}
+                        onChange={handleFieldChange("linkedin")}
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="portfolio">Portfolio URL</Label>
+                      <Input
+                        id="portfolio"
+                        placeholder="https://portfolio.site"
+                        className={fieldClassName}
+                        value={form.portfolio}
+                        onChange={handleFieldChange("portfolio")}
+                      />
+                    </div>
+                  </div>
+                </section>
+
+                <section className="space-y-4">
+                  <div>
+                    <h2 className="text-base font-semibold">Current role</h2>
+                    <p className="text-sm text-muted-foreground">Where you work today and what you do.</p>
+                  </div>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div>
+                      <Label htmlFor="currentCompany">Current company</Label>
+                      <Input
+                        id="currentCompany"
+                        placeholder="Orbit Labs"
+                        className={fieldClassName}
+                        value={form.currentCompany}
+                        onChange={handleFieldChange("currentCompany")}
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="currentRole">Current role</Label>
+                      <Input
+                        id="currentRole"
+                        placeholder="Senior Product Designer"
+                        className={fieldClassName}
+                        value={form.currentRole}
+                        onChange={handleFieldChange("currentRole")}
+                      />
+                    </div>
+                  </div>
+                </section>
+
+                <section className="space-y-4">
+                  <div>
+                    <h2 className="text-base font-semibold">Application details</h2>
+                    <p className="text-sm text-muted-foreground">Salary, notice period, and work authorization.</p>
+                  </div>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div>
+                      <Label htmlFor="referredBy">Referred by</Label>
+                      <Input
+                        id="referredBy"
+                        placeholder="Employee / external referrer"
+                        className={fieldClassName}
+                        value={form.referredBy}
+                        onChange={handleFieldChange("referredBy")}
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="expectedSalary">Expected salary</Label>
+                      <Input
+                        id="expectedSalary"
+                        type="number"
+                        min={0}
+                        placeholder="900000"
+                        className={fieldClassName}
+                        value={form.expectedSalary}
+                        onChange={handleFieldChange("expectedSalary")}
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="noticePeriod">Notice period</Label>
+                      <Input
+                        id="noticePeriod"
+                        placeholder="30 days"
+                        className={fieldClassName}
+                        value={form.noticePeriod}
+                        onChange={handleFieldChange("noticePeriod")}
+                      />
+                    </div>
+                    <div>
+                      <Label>Work authorization</Label>
+                      <Select
+                        value={
+                          candidateWorkAuthorizationOptions.includes(
+                            form.workAuthorization as (typeof candidateWorkAuthorizationOptions)[number],
+                          )
+                            ? form.workAuthorization
+                            : undefined
+                        }
+                        onValueChange={(value) =>
+                          setForm((current) => ({ ...current, workAuthorization: value }))
+                        }
+                      >
+                        <SelectTrigger className={fieldClassName}>
+                          <SelectValue placeholder="Select work authorization" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {candidateWorkAuthorizationOptions.map((option) => (
+                            <SelectItem key={option} value={option}>
+                              {option}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                </section>
+
+                <section className="space-y-4">
+                  <div>
+                    <h2 className="text-base font-semibold">Resume & cover letter</h2>
+                    <p className="text-sm text-muted-foreground">PDF or DOCX up to 5MB.</p>
                   </div>
                   <div>
-                    <Label htmlFor="lname">Last Name *</Label>
-                    <Input
-                      id="lname"
-                      placeholder="Doe"
-                      className="mt-1.5"
-                      value={form.lastName}
-                      onChange={handleFieldChange("lastName")}
-                    />
+                    <Label>Resume file *</Label>
+                    <label className="mt-1.5 block cursor-pointer rounded-xl border-2 border-dashed border-border p-8 text-center transition-colors hover:border-primary/50">
+                      <Upload className="mx-auto mb-2 h-8 w-8 text-muted-foreground" />
+                      <p className="text-sm text-muted-foreground">{resumeLabel}</p>
+                      <input
+                        type="file"
+                        accept=".pdf,.docx"
+                        className="sr-only"
+                        onChange={(event) => {
+                          const file = event.target.files?.[0] || null;
+                          setForm((current) => ({ ...current, resume: file }));
+                        }}
+                      />
+                    </label>
                   </div>
-                </div>
-                <div>
-                  <Label htmlFor="email">Email *</Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    placeholder="john@example.com"
-                    className="mt-1.5"
-                    value={form.email}
-                    onChange={handleFieldChange("email")}
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="phone">Phone</Label>
-                  <Input
-                    id="phone"
-                    placeholder="9876543210"
-                    className="mt-1.5"
-                    value={form.phone}
-                    onChange={handleFieldChange("phone")}
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="linkedin">LinkedIn Profile</Label>
-                  <Input
-                    id="linkedin"
-                    placeholder="https://linkedin.com/in/..."
-                    className="mt-1.5"
-                    value={form.linkedin}
-                    onChange={handleFieldChange("linkedin")}
-                  />
-                </div>
-                <div>
-                  <Label>Resume *</Label>
-                  <label className="mt-1.5 block cursor-pointer border-2 border-dashed border-border rounded-xl p-8 text-center hover:border-primary/50 transition-colors">
-                    <Upload className="h-8 w-8 mx-auto text-muted-foreground mb-2" />
-                    <p className="text-sm text-muted-foreground">{resumeLabel}</p>
-                    <p className="text-xs text-muted-foreground mt-1">PDF or DOCX up to 5MB</p>
-                    <input
-                      type="file"
-                      accept=".pdf,.docx"
-                      className="sr-only"
-                      onChange={(event) => {
-                        const file = event.target.files?.[0] || null;
-                        setForm((current) => ({ ...current, resume: file }));
-                      }}
-                    />
-                  </label>
-                </div>
-                {requiresCoverLetter ? (
                   <div>
-                    <Label>Cover Letter *</Label>
-                    <label className="mt-1.5 block cursor-pointer border-2 border-dashed border-border rounded-xl p-8 text-center hover:border-primary/50 transition-colors">
-                      <Upload className="h-8 w-8 mx-auto text-muted-foreground mb-2" />
+                    <Label>Cover letter file{requiresCoverLetter ? " *" : ""}</Label>
+                    {requiresCoverLetter ? (
+                      <p className="mt-1 text-sm text-muted-foreground">This job requires a cover letter file.</p>
+                    ) : null}
+                    <label className="mt-1.5 block cursor-pointer rounded-xl border-2 border-dashed border-border p-8 text-center transition-colors hover:border-primary/50">
+                      <Upload className="mx-auto mb-2 h-8 w-8 text-muted-foreground" />
                       <p className="text-sm text-muted-foreground">{coverLetterLabel}</p>
-                      <p className="text-xs text-muted-foreground mt-1">PDF or DOCX up to 5MB</p>
                       <input
                         type="file"
                         accept=".pdf,.docx"
@@ -304,10 +487,11 @@ export default function JobApplyFormPage() {
                       />
                     </label>
                   </div>
-                ) : null}
+                </section>
+
                 {error ? <p className="text-sm text-destructive">{error}</p> : null}
                 <Button
-                  className="h-11 w-full border-0 gradient-primary text-primary-foreground"
+                  className="h-11 w-full border-0 gradient-primary text-primary-foreground sm:w-auto sm:px-10"
                   disabled={!applicationsOpen || submitting}
                   onClick={() => void handleSubmit()}
                 >

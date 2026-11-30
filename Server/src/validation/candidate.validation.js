@@ -216,7 +216,16 @@ const publicCandidateApplicationSchema = z.object({
   lastName: z.string().trim().min(1, "Last name is required").max(80),
   email: z.string().trim().email("Enter a valid email address"),
   phone: z.string().trim().max(30).optional().default(""),
+  altPhone: z.string().trim().max(30).optional().default(""),
+  location: z.string().trim().max(120).optional().default(""),
   linkedin: optionalUrl,
+  portfolio: optionalUrl,
+  currentCompany: z.string().trim().max(120).optional().default(""),
+  currentRole: z.string().trim().max(120).optional().default(""),
+  referredBy: z.string().trim().max(120).optional().default(""),
+  expectedSalary: optionalNumber.optional().default(null),
+  noticePeriod: z.string().trim().max(80).optional().default(""),
+  workAuthorization: z.union([z.literal(""), z.enum(workAuthorizationOptions)]).optional().default(""),
   coverLetter: z.string().trim().max(4000).optional().default(""),
 });
 

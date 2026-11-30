@@ -40,6 +40,7 @@ const {
   validateResumeUpload,
 } = require("../services/workspace-settings.service");
 const { buildValidationError } = require("../utils/api-response");
+const { normalizeMultipartBody } = require("../utils/multipart");
 const { getMergedDepartments } = require("./department.controller");
 const {
   assertJobAcceptsNewApplicant,
@@ -1636,7 +1637,7 @@ const applyToJobPublic = async (req, res) => {
     return res.status(400).json({ message: "Resume file is required" });
   }
 
-  const parsedBody = publicCandidateApplicationSchema.safeParse(req.body);
+  const parsedBody = publicCandidateApplicationSchema.safeParse(normalizeMultipartBody(req.body));
 
   if (!parsedBody.success) {
     unlinkUploadedFiles(uploadedFiles);
@@ -1707,7 +1708,16 @@ const applyToJobPublic = async (req, res) => {
       name: fullName,
       email,
       phone: payload.phone,
+      altPhone: payload.altPhone,
+      location: payload.location,
       linkedin: payload.linkedin,
+      portfolio: payload.portfolio,
+      currentCompany: payload.currentCompany,
+      currentRole: payload.currentRole,
+      referredBy: payload.referredBy,
+      expectedSalary: payload.expectedSalary,
+      noticePeriod: payload.noticePeriod,
+      workAuthorization: payload.workAuthorization,
       jobId: job._id,
       department: job.department,
       source: "portal",
