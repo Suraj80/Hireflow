@@ -44,6 +44,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { ConfirmAlertDialog } from "@/components/ConfirmAlertDialog";
 import { AIScoreBadge } from "@/features/candidates/components/AIScoreBadge";
 import { CandidateTimeline } from "@/features/candidates/components/CandidateTimeline";
 import { NotesPanel } from "@/features/candidates/components/NotesPanel";
@@ -106,6 +107,7 @@ export default function CandidateDetailPage() {
   const [interviewers, setInterviewers] = useState<string[]>([]);
   const [interviewFeedback, setInterviewFeedback] = useState("");
   const [working, setWorking] = useState(false);
+  const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
   const [candidateOfferId, setCandidateOfferId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -199,8 +201,8 @@ export default function CandidateDetailPage() {
     );
   }
 
-  const handleArchive = async () => {
-    if (!window.confirm(`Archive ${candidate.name}?`)) {
+  const handleConfirmArchive = async () => {
+    if (!candidate) {
       return;
     }
 
@@ -208,6 +210,7 @@ export default function CandidateDetailPage() {
       setWorking(true);
       await archiveCandidate(candidate.id);
       toast.success("Candidate archived");
+      setArchiveConfirmOpen(false);
       navigate("/candidates");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Unable to archive candidate");
@@ -451,7 +454,7 @@ export default function CandidateDetailPage() {
                           <DropdownMenuSeparator />
                           <DropdownMenuItem
                             className="rounded-xl text-destructive focus:text-destructive"
-                            onClick={() => void handleArchive()}
+                            onClick={() => setArchiveConfirmOpen(true)}
                           >
                             <Archive className="mr-2 h-4 w-4" />
                             Archive
@@ -808,26 +811,82 @@ export default function CandidateDetailPage() {
                 candidate.interviews.map((interview) => (
                   <div key={interview.id} className="rounded-[24px] border border-border/80 bg-background p-5">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                      <div>
+                      <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
+                          {interview.round ? (
+                            <Badge variant="outline" className="rounded-full">
+                              {interview.round}
+                            </Badge>
+                          ) : null}
                           <Badge variant="outline" className="rounded-full">
                             {interview.mode}
                           </Badge>
                           <Badge variant="secondary" className="rounded-full">
                             {interview.status}
                           </Badge>
+                          {typeof interview.aggregateScore === "number" ? (
+                            <Badge variant="secondary" className="rounded-full">
+                              Avg score {interview.aggregateScore}/5
+                            </Badge>
+                          ) : null}
                         </div>
                         <p className="mt-3 font-medium">{formatTimestamp(interview.date)}</p>
+                        {typeof interview.duration === "number" && interview.duration > 0 ? (
+                          <p className="mt-1 text-sm text-muted-foreground">{interview.duration} minutes</p>
+                        ) : null}
                         <p className="mt-1 text-sm text-muted-foreground">
-                          Interviewers: {interview.interviewers.join(", ")}
+                          Interviewers: {interview.interviewers.length > 0 ? interview.interviewers.join(", ") : "—"}
                         </p>
+                        {interview.location ? (
+                          <p className="mt-1 text-sm text-muted-foreground">Location: {interview.location}</p>
+                        ) : null}
+                        {interview.meetLink ? (
+                          <p className="mt-1 truncate text-sm text-muted-foreground">Meeting link: {interview.meetLink}</p>
+                        ) : null}
                       </div>
                     </div>
-                    {interview.feedback && (
-                      <div className="mt-4 rounded-[18px] bg-muted/30 p-4 text-sm text-muted-foreground">
+                    {interview.agenda ? (
+                      <div className="mt-4 rounded-[18px] bg-muted/30 p-4">
+                        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Agenda</p>
+                        <p className="mt-1 whitespace-pre-wrap text-sm text-foreground">{interview.agenda}</p>
+                      </div>
+                    ) : null}
+                    {interview.notes && interview.notes !== interview.feedback ? (
+                      <div className="mt-4 rounded-[18px] bg-muted/30 p-4">
+                        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Interview notes</p>
+                        <p className="mt-1 whitespace-pre-wrap text-sm text-foreground">{interview.notes}</p>
+                      </div>
+                    ) : null}
+                    {interview.feedbackEntries && interview.feedbackEntries.length > 0 ? (
+                      <div className="mt-4 space-y-3">
+                        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Panel feedback</p>
+                        {interview.feedbackEntries.map((entry) => (
+                          <div key={entry.id} className="rounded-[18px] border border-border/70 bg-muted/20 p-4">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="text-sm font-medium">{entry.interviewerName}</p>
+                              <Badge variant="outline" className="rounded-full">
+                                {entry.recommendation}
+                              </Badge>
+                              <span className="text-xs text-muted-foreground">{entry.rating}/5</span>
+                            </div>
+                            {entry.strengths ? (
+                              <p className="mt-2 text-sm text-muted-foreground">
+                                <span className="font-medium text-foreground">Strengths:</span> {entry.strengths}
+                              </p>
+                            ) : null}
+                            {entry.concerns ? (
+                              <p className="mt-2 text-sm text-muted-foreground">
+                                <span className="font-medium text-foreground">Concerns:</span> {entry.concerns}
+                              </p>
+                            ) : null}
+                          </div>
+                        ))}
+                      </div>
+                    ) : interview.feedback ? (
+                      <div className="mt-4 rounded-[18px] bg-muted/30 p-4 text-sm text-muted-foreground whitespace-pre-wrap">
                         {interview.feedback}
                       </div>
-                    )}
+                    ) : null}
                   </div>
                 ))
               )}
@@ -971,6 +1030,17 @@ export default function CandidateDetailPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ConfirmAlertDialog
+        open={archiveConfirmOpen}
+        onOpenChange={setArchiveConfirmOpen}
+        title={candidate ? `Archive ${candidate.name}?` : "Archive candidate?"}
+        description="The candidate will be moved out of the active pipeline. You can restore them later from archived records if needed."
+        confirmLabel="Archive candidate"
+        destructive
+        loading={working}
+        onConfirm={handleConfirmArchive}
+      />
     </div>
   );
 }

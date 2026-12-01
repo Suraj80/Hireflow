@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Copy, Download, Ellipsis, Eye, FileText, MailCheck, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { ConfirmAlertDialog } from "@/components/ConfirmAlertDialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -47,6 +48,7 @@ export default function OffersPage() {
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState({ page: 1, limit: 10 as 10 | 25 | 50 | 100, total: 0, totalPages: 1 });
   const [working, setWorking] = useState(false);
+  const [offerToDelete, setOfferToDelete] = useState<Offer | null>(null);
 
   const loadPageData = async () => {
     try {
@@ -117,15 +119,16 @@ export default function OffersPage() {
     }
   };
 
-  const handleDelete = async (offer: Offer) => {
-    if (!window.confirm(`Delete the offer for ${offer.candidate?.name || "this candidate"}?`)) {
+  const handleConfirmDeleteOffer = async () => {
+    if (!offerToDelete) {
       return;
     }
 
     try {
       setWorking(true);
-      await offersApi.remove(offer.id);
+      await offersApi.remove(offerToDelete.id);
       toast.success("Offer deleted");
+      setOfferToDelete(null);
       await loadPageData();
     } catch (deleteError) {
       const message =
@@ -317,7 +320,7 @@ export default function OffersPage() {
                             <DropdownMenuItem
                               className="rounded-xl text-destructive focus:text-destructive"
                               disabled={working}
-                              onClick={() => void handleDelete(offer)}
+                              onClick={() => setOfferToDelete(offer)}
                             >
                               <Trash2 className="mr-2 h-4 w-4" />
                               Delete
@@ -349,6 +352,21 @@ export default function OffersPage() {
           </div>
         </div>
       )}
+
+      <ConfirmAlertDialog
+        open={Boolean(offerToDelete)}
+        onOpenChange={(open) => !open && setOfferToDelete(null)}
+        title="Delete this offer?"
+        description={
+          offerToDelete
+            ? `This permanently removes the offer for ${offerToDelete.candidate?.name || "this candidate"}.`
+            : "This permanently removes the offer."
+        }
+        confirmLabel="Delete offer"
+        destructive
+        loading={working}
+        onConfirm={handleConfirmDeleteOffer}
+      />
     </div>
   );
 }

@@ -3,6 +3,7 @@ const crypto = require("crypto");
 const fs = require("fs");
 const Candidate = require("../models/Candidate");
 const CandidateNote = require("../models/CandidateNote");
+const Interview = require("../models/Interview");
 const Job = require("../models/Job");
 const User = require("../models/User");
 const {
@@ -303,14 +304,83 @@ const mapNote = (note) => ({
   editedAt: note.editedAt,
 });
 
-const mapInterview = (interview, index = 0) => ({
-  id: interview._id || `${interview.date}-${index}`,
+const mapEmbeddedCandidateInterview = (interview, index = 0) => ({
+  id: interview._id || `legacy-${interview.date}-${index}`,
   date: interview.date,
   interviewers: interview.interviewers,
   mode: interview.mode,
   status: interview.status,
-  feedback: interview.feedback,
+  feedback: interview.feedback || "",
+  source: "legacy",
 });
+
+const mapInterviewTypeToMode = (type) => {
+  if (type === "Video") {
+    return "Virtual";
+  }
+
+  if (type === "Onsite" || type === "Phone") {
+    return type;
+  }
+
+  return "Virtual";
+};
+
+const computeCandidateInterviewAggregateScore = (feedback = []) => {
+  if (!feedback.length) {
+    return null;
+  }
+
+  const total = feedback.reduce((sum, entry) => sum + Number(entry.rating || 0), 0);
+  return Number((total / feedback.length).toFixed(1));
+};
+
+const mapScheduledInterviewForCandidate = (interview) => {
+  const interviewerNames = (interview.interviewers || [])
+    .map((entry) => (entry?.name ? entry.name : typeof entry === "string" ? entry : ""))
+    .filter(Boolean);
+  const feedbackEntries = (interview.feedback || []).map((entry, index) => ({
+    id: String(entry._id || `feedback-${index}`),
+    interviewerName: entry.interviewerId?.name || "Interviewer",
+    rating: entry.rating,
+    recommendation: entry.recommendation,
+    strengths: entry.strengths || "",
+    concerns: entry.concerns || "",
+    submittedAt: entry.submittedAt || entry.createdAt || null,
+  }));
+
+  return {
+    id: String(interview._id),
+    date: interview.scheduledAt,
+    interviewers: interviewerNames,
+    mode: mapInterviewTypeToMode(interview.type),
+    status: interview.status,
+    feedback: feedbackEntries.length ? "" : interview.notes || "",
+    round: interview.round,
+    duration: interview.duration,
+    agenda: interview.agenda || "",
+    notes: interview.notes || "",
+    location: interview.location || "",
+    meetLink: interview.meetLink || "",
+    aggregateScore: computeCandidateInterviewAggregateScore(interview.feedback),
+    feedbackEntries,
+    source: "scheduled",
+  };
+};
+
+const loadCandidateInterviews = async (candidateId, embeddedInterviews = []) => {
+  const scheduledInterviews = await Interview.find({ candidateId, deletedAt: null })
+    .populate("interviewers", "name email role")
+    .populate("feedback.interviewerId", "name email role")
+    .sort({ scheduledAt: -1 });
+
+  const merged = [
+    ...scheduledInterviews.map(mapScheduledInterviewForCandidate),
+    ...(embeddedInterviews || []).map(mapEmbeddedCandidateInterview),
+  ].sort((left, right) => new Date(right.date).getTime() - new Date(left.date).getTime());
+
+  return merged;
+};
 
 const buildCandidateMetaPayload = ({ jobs, departments, recruiters }) => ({
   jobs: jobs.map((job) => ({
@@ -369,11 +439,14 @@ const normalizeCandidateResponse = async (
   { includeNotes = false, viewerUser = null } = {}
 ) => {
   const candidate = candidateDocument.toObject ? candidateDocument.toObject() : candidateDocument;
-  const notes = includeNotes
-    ? await CandidateNote.find({ candidateId: candidate._id })
-        .populate("authorId", "name email role")
-        .sort({ pinned: -1, createdAt: -1 })
-    : [];
+  const [notes, interviews] = await Promise.all([
+    includeNotes
+      ? CandidateNote.find({ candidateId: candidate._id })
+          .populate("authorId", "name email role")
+          .sort({ pinned: -1, createdAt: -1 })
+      : Promise.resolve([]),
+    loadCandidateInterviews(candidate._id, candidate.interviews),
+  ]);
 
   const timeline = [
     ...candidate.activityLog.map((item, index) => ({
@@ -471,7 +544,7 @@ const normalizeCandidateResponse = async (
       reason: item.reason,
     })),
     notes: notes.map(mapNote),
-    interviews: candidate.interviews.map(mapInterview),
+    interviews,
     activity: candidate.activityLog.map((item, index) => ({
       id: `audit-${index}-${item.createdAt}`,
       type: item.type,

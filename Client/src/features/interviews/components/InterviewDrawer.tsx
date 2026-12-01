@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { CalendarClock, CheckCircle2, Ellipsis, PencilLine, RotateCcw, Trash2, XCircle } from "lucide-react";
+import { ConfirmAlertDialog } from "@/components/ConfirmAlertDialog";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -46,6 +47,24 @@ export function InterviewDrawer({
   onAddFeedback,
 }: InterviewDrawerProps) {
   const [editing, setEditing] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+
+  const handleConfirmDelete = async () => {
+    if (!interview) {
+      return;
+    }
+
+    try {
+      await onDelete(interview.id);
+      toast.success("Interview deleted");
+      setDeleteConfirmOpen(false);
+      onOpenChange(false);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to delete interview");
+    }
+  };
+
+  const requestDelete = () => setDeleteConfirmOpen(true);
 
   return (
     <>
@@ -103,17 +122,7 @@ export function InterviewDrawer({
                     size="icon"
                     className="h-10 w-10 rounded-2xl text-destructive hover:text-destructive"
                     aria-label="Delete interview"
-                    onClick={async () => {
-                      if (!window.confirm(`Delete the ${interview.round} interview for ${interview.candidate?.name}?`)) {
-                        return;
-                      }
-                      try {
-                        await onDelete(interview.id);
-                        toast.success("Interview deleted");
-                      } catch (error) {
-                        toast.error(error instanceof Error ? error.message : "Unable to delete interview");
-                      }
-                    }}
+                    onClick={() => requestDelete()}
                   >
                     <Trash2 className="h-4 w-4" />
                   </Button>
@@ -149,17 +158,7 @@ export function InterviewDrawer({
                           <DropdownMenuSeparator />
                           <DropdownMenuItem
                             className="rounded-xl text-destructive focus:text-destructive"
-                            onClick={async () => {
-                              if (!window.confirm(`Delete the ${interview.round} interview for ${interview.candidate?.name}?`)) {
-                                return;
-                              }
-                              try {
-                                await onDelete(interview.id);
-                                toast.success("Interview deleted");
-                              } catch (error) {
-                                toast.error(error instanceof Error ? error.message : "Unable to delete interview");
-                              }
-                            }}
+                            onClick={() => requestDelete()}
                           >
                             <Trash2 className="mr-2 h-4 w-4" />
                             Delete
@@ -328,6 +327,20 @@ export function InterviewDrawer({
           )}
         </DialogContent>
       </Dialog>
+
+      <ConfirmAlertDialog
+        open={deleteConfirmOpen}
+        onOpenChange={setDeleteConfirmOpen}
+        title={interview ? `Delete the ${interview.round} interview?` : "Delete interview?"}
+        description={
+          interview
+            ? `This permanently removes the interview for ${interview.candidate?.name || "this candidate"}.`
+            : "This permanently removes the interview."
+        }
+        confirmLabel="Delete interview"
+        destructive
+        onConfirm={handleConfirmDelete}
+      />
     </>
   );
 }

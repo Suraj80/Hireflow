@@ -43,7 +43,7 @@ export function CandidateTable({
               <TableHead>AI score</TableHead>
               <TableHead>Recruiter</TableHead>
               <TableHead>Status</TableHead>
-              <TableHead className="w-14 text-right">Actions</TableHead>
+              <TableHead className="w-[1%] whitespace-nowrap text-center">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -72,7 +72,7 @@ export function CandidateTable({
                     {candidate.statusIndicator.label}
                   </Badge>
                 </TableCell>
-                <TableCell className="text-right" onClick={(event) => event.stopPropagation()}>
+                <TableCell className="w-[1%] whitespace-nowrap" onClick={(event) => event.stopPropagation()}>
                   <CandidateActionsMenu
                     candidate={candidate}
                     onView={onView}

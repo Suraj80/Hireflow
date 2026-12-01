@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { ConfirmAlertDialog } from "@/components/ConfirmAlertDialog";
 import { Pin, PinOff, Save, SquarePen, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -37,6 +38,7 @@ export function NotesPanel({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingContent, setEditingContent] = useState("");
   const [editingPinned, setEditingPinned] = useState(false);
+  const [deletingNoteId, setDeletingNoteId] = useState<string | null>(null);
 
   const mentionExamples = useMemo(
     () => mentionableUsers.slice(0, 4).map((user) => `@${user.name.toLowerCase().replace(/\s+/g, ".")}`),
@@ -96,14 +98,15 @@ export function NotesPanel({
     }
   };
 
-  const handleDelete = async (noteId: string) => {
-    if (!window.confirm("Delete this note?")) {
+  const handleConfirmDelete = async () => {
+    if (!deletingNoteId) {
       return;
     }
 
     try {
-      await onDelete(noteId);
+      await onDelete(deletingNoteId);
       toast.success("Note deleted");
+      setDeletingNoteId(null);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Unable to delete note");
     }
@@ -185,7 +188,7 @@ export function NotesPanel({
                           <SquarePen className="mr-2 h-4 w-4" />
                           Edit
                         </Button>
-                        <Button type="button" variant="ghost" className="h-9 rounded-2xl text-destructive" onClick={() => void handleDelete(note.id)}>
+                        <Button type="button" variant="ghost" className="h-9 rounded-2xl text-destructive" onClick={() => setDeletingNoteId(note.id)}>
                           <Trash2 className="mr-2 h-4 w-4" />
                           Delete
                         </Button>
@@ -221,6 +224,16 @@ export function NotesPanel({
           )}
         </CardContent>
       </Card>
+
+      <ConfirmAlertDialog
+        open={Boolean(deletingNoteId)}
+        onOpenChange={(open) => !open && setDeletingNoteId(null)}
+        title="Delete this note?"
+        description="This note will be removed from the candidate record. This cannot be undone."
+        confirmLabel="Delete note"
+        destructive
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 }

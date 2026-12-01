@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AlertCircle, BriefcaseBusiness, Plus } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
+import { ConfirmAlertDialog } from "@/components/ConfirmAlertDialog";
 import { ListResultsLoading } from "@/components/ListResultsLoading";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -51,20 +52,22 @@ export default function JobsPage() {
     archiveJob,
   } = useJobsStore();
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
+  const [jobToDelete, setJobToDelete] = useState<Job | null>(null);
   const listLoading = loading;
 
   useEffect(() => {
     void fetchJobs();
   }, [fetchJobs, filters, pagination.page, pagination.limit]);
 
-  const handleDelete = async (job: Job) => {
-    if (!window.confirm(`Delete "${job.title}"? This will remove it from the active jobs view and close the job.`)) {
+  const handleConfirmDeleteJob = async () => {
+    if (!jobToDelete) {
       return;
     }
 
     try {
-      setIsDeleting(job.id);
-      await archiveJob(job.id);
+      setIsDeleting(jobToDelete.id);
+      await archiveJob(jobToDelete.id);
+      setJobToDelete(null);
     } finally {
       setIsDeleting(null);
     }
@@ -115,7 +118,7 @@ export default function JobsPage() {
           canManageJobs={canManageJobs && !isDeleting}
           onView={(job) => navigate(`/jobs/${job.id}`)}
           onEdit={(job) => navigate(`/jobs/${job.id}/edit`)}
-          onDelete={(job) => void handleDelete(job)}
+          onDelete={(job) => setJobToDelete(job)}
         />
       )}
 
@@ -144,6 +147,17 @@ export default function JobsPage() {
           </div>
         </div>
       )}
+
+      <ConfirmAlertDialog
+        open={Boolean(jobToDelete)}
+        onOpenChange={(open) => !open && setJobToDelete(null)}
+        title={jobToDelete ? `Delete "${jobToDelete.title}"?` : "Delete job?"}
+        description="This removes the job from the active jobs view and closes the opening."
+        confirmLabel="Delete job"
+        destructive
+        loading={Boolean(jobToDelete && isDeleting === jobToDelete.id)}
+        onConfirm={handleConfirmDeleteJob}
+      />
     </div>
   );
 }

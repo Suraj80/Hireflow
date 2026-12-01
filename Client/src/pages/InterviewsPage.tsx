@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AlertCircle, Download, LoaderCircle, Plus, XCircle } from "lucide-react";
 import { toast } from "sonner";
+import { ConfirmAlertDialog } from "@/components/ConfirmAlertDialog";
 import { useAuth } from "@/components/AuthProvider";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -67,6 +68,7 @@ export default function InterviewsPage() {
   const [rescheduleDuration, setRescheduleDuration] = useState<number>(30);
   const [rescheduleReason, setRescheduleReason] = useState("");
   const [rescheduleSubmitting, setRescheduleSubmitting] = useState(false);
+  const [interviewToDelete, setInterviewToDelete] = useState<Interview | null>(null);
 
   useEffect(() => {
     const target = consumePendingNotificationTarget();
@@ -159,15 +161,16 @@ export default function InterviewsPage() {
     }
   };
 
-  const handleDelete = async (interview: Interview) => {
-    if (!window.confirm(`Delete the ${interview.round} interview for ${interview.candidate?.name}?`)) {
+  const handleConfirmDeleteInterview = async () => {
+    if (!interviewToDelete) {
       return;
     }
 
     try {
-      await deleteInterview(interview.id);
+      await deleteInterview(interviewToDelete.id);
       toast.success("Interview deleted");
       setRefreshKey((value) => value + 1);
+      setInterviewToDelete(null);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Unable to delete interview");
     }
@@ -288,7 +291,7 @@ export default function InterviewsPage() {
           onEdit={(interview) => void openDrawer(interview.id)}
           onReschedule={(interview) => openRescheduleModal(interview)}
           onCancel={(interview) => void handleCancel(interview)}
-          onDelete={(interview) => void handleDelete(interview)}
+          onDelete={(interview) => setInterviewToDelete(interview)}
           onAddFeedback={(id) => void openDrawer(id)}
           onMarkCompleted={async (interview) => {
             await updateStatus(interview.id, { status: "Completed", reason: "Marked completed from list view" });
@@ -326,6 +329,24 @@ export default function InterviewsPage() {
           setRefreshKey((value) => value + 1);
           return next;
         }}
+      />
+
+      <ConfirmAlertDialog
+        open={Boolean(interviewToDelete)}
+        onOpenChange={(open) => !open && setInterviewToDelete(null)}
+        title={
+          interviewToDelete
+            ? `Delete the ${interviewToDelete.round} interview?`
+            : "Delete interview?"
+        }
+        description={
+          interviewToDelete
+            ? `This permanently removes the interview for ${interviewToDelete.candidate?.name || "this candidate"}.`
+            : "This permanently removes the interview."
+        }
+        confirmLabel="Delete interview"
+        destructive
+        onConfirm={handleConfirmDeleteInterview}
       />
 
       <Dialog open={rescheduleOpen} onOpenChange={(open) => (open ? setRescheduleOpen(true) : closeRescheduleModal())}>

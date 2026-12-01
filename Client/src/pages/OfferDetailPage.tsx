@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Download, FileText, LoaderCircle, MailCheck, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { ConfirmAlertDialog } from "@/components/ConfirmAlertDialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -36,6 +37,7 @@ export default function OfferDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [companyName, setCompanyName] = useState("HireFlow");
 
   const loadOffer = async () => {
@@ -120,12 +122,8 @@ export default function OfferDetailPage() {
     }
   };
 
-  const handleDelete = async () => {
+  const handleConfirmDelete = async () => {
     if (!offer) {
-      return;
-    }
-
-    if (!window.confirm(`Delete the offer for ${offer.candidate?.name || "this candidate"}?`)) {
       return;
     }
 
@@ -133,6 +131,7 @@ export default function OfferDetailPage() {
       setWorking(true);
       await offersApi.remove(offer.id);
       toast.success("Offer deleted");
+      setDeleteConfirmOpen(false);
       navigate("/offers");
     } catch (deleteError) {
       const message =
@@ -193,7 +192,7 @@ export default function OfferDetailPage() {
             variant="outline"
             className="rounded-2xl border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
             disabled={working}
-            onClick={() => void handleDelete()}
+            onClick={() => setDeleteConfirmOpen(true)}
           >
             <Trash2 className="mr-2 h-4 w-4" />
             Delete
@@ -344,6 +343,21 @@ export default function OfferDetailPage() {
           )}
         </CardContent>
       </Card>
+
+      <ConfirmAlertDialog
+        open={deleteConfirmOpen}
+        onOpenChange={setDeleteConfirmOpen}
+        title="Delete this offer?"
+        description={
+          offer
+            ? `This permanently removes the offer for ${offer.candidate?.name || "this candidate"}.`
+            : "This permanently removes the offer."
+        }
+        confirmLabel="Delete offer"
+        destructive
+        loading={working}
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 }

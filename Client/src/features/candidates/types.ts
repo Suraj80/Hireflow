@@ -81,13 +81,32 @@ export type CandidateNote = {
   editedAt: string | null;
 };
 
+export type CandidateInterviewFeedbackEntry = {
+  id: string;
+  interviewerName: string;
+  rating: number;
+  recommendation: string;
+  strengths: string;
+  concerns: string;
+  submittedAt: string | null;
+};
+
 export type CandidateInterview = {
   id: string;
   date: string;
   interviewers: string[];
   mode: CandidateInterviewMode;
-  status: CandidateInterviewStatus;
+  status: CandidateInterviewStatus | string;
   feedback: string;
+  round?: string;
+  duration?: number;
+  agenda?: string;
+  notes?: string;
+  location?: string;
+  meetLink?: string;
+  aggregateScore?: number | null;
+  feedbackEntries?: CandidateInterviewFeedbackEntry[];
+  source?: "legacy" | "scheduled";
 };
 
 export type CandidateTimelineItem = {

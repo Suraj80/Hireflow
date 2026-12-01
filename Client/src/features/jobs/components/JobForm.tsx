@@ -5,6 +5,7 @@ import { Calendar as CalendarIcon, Copy, LoaderCircle, Save, Send } from "lucide
 import { FieldErrors, useForm } from "react-hook-form";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
+import { ConfirmAlertDialog } from "@/components/ConfirmAlertDialog";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -111,6 +112,7 @@ export function JobForm({ mode, job = null }: JobFormProps) {
   const [hiringManagerOptions, setHiringManagerOptions] = useState<UserSummary[]>([]);
   const [metaLoading, setMetaLoading] = useState(true);
   const [workspaceCurrency, setWorkspaceCurrency] = useState(defaultJobFormValues.currency);
+  const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
   const submitIntentRef = useRef<"draft" | "open">("draft");
 
   const form = useForm<JobFormValues>({
@@ -216,7 +218,8 @@ export function JobForm({ mode, job = null }: JobFormProps) {
   }, [form.formState.isDirty]);
 
   const handleCancel = () => {
-    if (form.formState.isDirty && !window.confirm("You have unsaved changes. Leave this page?")) {
+    if (form.formState.isDirty) {
+      setLeaveConfirmOpen(true);
       return;
     }
 
@@ -702,6 +705,18 @@ export function JobForm({ mode, job = null }: JobFormProps) {
           </Button>
         </div>
       </form>
+
+      <ConfirmAlertDialog
+        open={leaveConfirmOpen}
+        onOpenChange={setLeaveConfirmOpen}
+        title="Leave without saving?"
+        description="You have unsaved changes. If you leave now, your edits will be lost."
+        confirmLabel="Leave page"
+        onConfirm={() => {
+          setLeaveConfirmOpen(false);
+          navigate("/jobs");
+        }}
+      />
     </Form>
   );
 }

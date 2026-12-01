@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { ConfirmAlertDialog } from "@/components/ConfirmAlertDialog";
 import { ListResultsLoading } from "@/components/ListResultsLoading";
 import { CandidateTable } from "@/features/candidates/components/CandidateTable";
 import { averageAiScore, downloadCandidatesCsv } from "@/features/candidates/helpers";
@@ -100,6 +101,10 @@ export default function CandidatesPage() {
   const [bulkStage, setBulkStage] = useState<CandidateStage>("Applied");
   const [bulkRecruiter, setBulkRecruiter] = useState<string>("unassigned");
   const [working, setWorking] = useState(false);
+  const [rejectCandidate, setRejectCandidate] = useState<Candidate | null>(null);
+  const [rejectReason, setRejectReason] = useState("Not a fit for current role");
+  const [archiveCandidateTarget, setArchiveCandidateTarget] = useState<Candidate | null>(null);
+  const [bulkArchiveOpen, setBulkArchiveOpen] = useState(false);
   const [searchInput, setSearchInput] = useState(filters.search);
   const debouncedSearch = useDebouncedValue(searchInput, 1500);
   const listLoading = loading;
@@ -144,16 +149,24 @@ export default function CandidatesPage() {
     setNotePinned(false);
   };
 
-  const handleReject = async (candidate: Candidate) => {
-    const reason = window.prompt("Reason for rejection?", "Not a fit for current role") || "";
+  const openRejectDialog = (candidate: Candidate) => {
+    setRejectCandidate(candidate);
+    setRejectReason("Not a fit for current role");
+  };
+
+  const handleRejectSubmit = async () => {
+    if (!rejectCandidate) {
+      return;
+    }
 
     try {
       setWorking(true);
-      await moveStage(candidate.id, {
+      await moveStage(rejectCandidate.id, {
         stage: "Rejected",
-        reason,
+        reason: rejectReason.trim() || "Not a fit for current role",
       });
       toast.success("Candidate rejected");
+      setRejectCandidate(null);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Unable to reject candidate");
     } finally {
@@ -161,17 +174,40 @@ export default function CandidatesPage() {
     }
   };
 
-  const handleArchive = async (candidate: Candidate) => {
-    if (!window.confirm(`Archive ${candidate.name}?`)) {
+  const handleConfirmArchive = async () => {
+    if (!archiveCandidateTarget) {
       return;
     }
 
     try {
       setWorking(true);
-      await archiveCandidate(candidate.id);
+      await archiveCandidate(archiveCandidateTarget.id);
       toast.success("Candidate archived");
+      setArchiveCandidateTarget(null);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Unable to archive candidate");
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  const handleConfirmBulkArchive = async () => {
+    if (safeSelectedIds.length === 0) {
+      setBulkArchiveOpen(false);
+      return;
+    }
+
+    try {
+      setWorking(true);
+      await bulkAction({
+        action: "archive",
+        candidateIds: safeSelectedIds,
+      });
+      clearSelection();
+      toast.success("Selected candidates archived");
+      setBulkArchiveOpen(false);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to archive selected candidates");
     } finally {
       setWorking(false);
     }
@@ -286,24 +322,12 @@ export default function CandidatesPage() {
     }
   };
 
-  const handleBulkArchive = async () => {
-    if (safeSelectedIds.length === 0 || !window.confirm(`Archive ${safeSelectedIds.length} selected candidates?`)) {
+  const handleBulkArchive = () => {
+    if (safeSelectedIds.length === 0) {
       return;
     }
 
-    try {
-      setWorking(true);
-      await bulkAction({
-        action: "archive",
-        candidateIds: safeSelectedIds,
-      });
-      clearSelection();
-      toast.success("Selected candidates archived");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Unable to archive selected candidates");
-    } finally {
-      setWorking(false);
-    }
+    setBulkArchiveOpen(true);
   };
 
   const handleBulkReject = async () => {
@@ -454,8 +478,8 @@ export default function CandidatesPage() {
           onMoveStage={openStageDialog}
           onScheduleInterview={openInterviewDialog}
           onAddNote={openNoteDialog}
-          onReject={(candidate) => void handleReject(candidate)}
-          onArchive={(candidate) => void handleArchive(candidate)}
+          onReject={openRejectDialog}
+          onArchive={setArchiveCandidateTarget}
         />
       )}
 
@@ -587,6 +611,59 @@ export default function CandidatesPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <Dialog open={Boolean(rejectCandidate)} onOpenChange={(open) => !open && setRejectCandidate(null)}>
+        <DialogContent className="rounded-[28px]">
+          <DialogHeader>
+            <DialogTitle>Reject candidate</DialogTitle>
+            <DialogDescription>
+              {rejectCandidate
+                ? `Move ${rejectCandidate.name} to Rejected and record the reason for your team.`
+                : "Record a rejection reason."}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="reject-reason">Reason</Label>
+            <Input
+              id="reject-reason"
+              value={rejectReason}
+              onChange={(event) => setRejectReason(event.target.value)}
+              className="h-11 rounded-2xl"
+              placeholder="Not a fit for current role"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" className="rounded-2xl" onClick={() => setRejectCandidate(null)}>
+              Cancel
+            </Button>
+            <Button className="rounded-2xl" disabled={working} onClick={() => void handleRejectSubmit()}>
+              Reject candidate
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmAlertDialog
+        open={Boolean(archiveCandidateTarget)}
+        onOpenChange={(open) => !open && setArchiveCandidateTarget(null)}
+        title={archiveCandidateTarget ? `Archive ${archiveCandidateTarget.name}?` : "Archive candidate?"}
+        description="The candidate will be moved out of the active pipeline."
+        confirmLabel="Archive candidate"
+        destructive
+        loading={working}
+        onConfirm={handleConfirmArchive}
+      />
+
+      <ConfirmAlertDialog
+        open={bulkArchiveOpen}
+        onOpenChange={setBulkArchiveOpen}
+        title={`Archive ${safeSelectedIds.length} selected candidates?`}
+        description="All selected candidates will be moved out of the active pipeline."
+        confirmLabel="Archive selected"
+        destructive
+        loading={working}
+        onConfirm={handleConfirmBulkArchive}
+      />
 
       {!listLoading && !error && safeCandidates.length > 0 && (
         <div className="flex flex-col gap-3 rounded-[28px] border border-border/80 bg-card p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
