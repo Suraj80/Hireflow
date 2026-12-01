@@ -180,7 +180,6 @@ export default function DashboardPage() {
                         </div>
                         <div className="text-sm text-muted-foreground sm:text-right">
                           <p>{formatDashboardDate(candidate.appliedAt)}</p>
-                          <p className="mt-1 text-xs">{candidate.phone || candidate.email}</p>
                         </div>
                       </div>
                     </div>

@@ -17,7 +17,12 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { timezoneOptions } from "@/features/interviews/helpers";
+import {
+  buildTimezoneChoices,
+  canonicalTimeZone,
+  formatInterviewTypeLabel,
+  formatTimezoneOptionLabel,
+} from "@/features/interviews/helpers";
 import { interviewFormSchema } from "@/features/interviews/schema";
 import { Interview, InterviewFormValues, InterviewMeta } from "@/features/interviews/types";
 
@@ -26,6 +31,7 @@ type InterviewFormProps = {
   mode?: "create" | "edit";
   interview?: Interview | null;
   onSubmit: (values: InterviewFormValues) => Promise<void>;
+  onCancel?: () => void;
 };
 
 const reminderOptions = [
@@ -36,9 +42,15 @@ const reminderOptions = [
 
 const roundOptions = ["Screening", "Round 1", "Round 2", "Round 3", "Technical", "Panel", "Final"];
 
-export function InterviewForm({ meta, mode = "create", interview, onSubmit }: InterviewFormProps) {
+export function InterviewForm({ meta, mode = "create", interview, onSubmit, onCancel }: InterviewFormProps) {
   const navigate = useNavigate();
   const candidateOptions = useMemo(() => meta.candidates, [meta.candidates]);
+  const interviewTypeOptions = useMemo(() => {
+    if (interview?.type && !meta.types.includes(interview.type)) {
+      return [...meta.types, interview.type];
+    }
+    return meta.types;
+  }, [interview?.type, meta.types]);
   const form = useForm<InterviewFormValues>({
     resolver: zodResolver(interviewFormSchema),
     defaultValues: interview
@@ -49,7 +61,7 @@ export function InterviewForm({ meta, mode = "create", interview, onSubmit }: In
           type: interview.type,
           date: interview.scheduledAt.slice(0, 10),
           time: interview.scheduledAt.slice(11, 16),
-          timezone: interview.timezone,
+          timezone: canonicalTimeZone(interview.timezone),
           duration: interview.duration,
           interviewers: interview.interviewers.map((entry) => entry.id),
           leadInterviewer: interview.leadInterviewer?.id || "",
@@ -67,7 +79,7 @@ export function InterviewForm({ meta, mode = "create", interview, onSubmit }: In
           type: "Video",
           date: "",
           time: "",
-          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+          timezone: canonicalTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"),
           duration: 45,
           interviewers: [],
           leadInterviewer: "",
@@ -81,6 +93,7 @@ export function InterviewForm({ meta, mode = "create", interview, onSubmit }: In
   });
 
   const selectedCandidateId = form.watch("candidateId");
+  const selectedTimezone = form.watch("timezone");
   const selectedInterviewerIds = form.watch("interviewers");
   const selectedInterviewerNames = useMemo(
     () =>
@@ -89,10 +102,10 @@ export function InterviewForm({ meta, mode = "create", interview, onSubmit }: In
         .map((entry) => entry.name),
     [meta.interviewers, selectedInterviewerIds]
   );
-  const timezoneChoices = useMemo(() => {
-    const currentTimezone = form.getValues("timezone");
-    return Array.from(new Set([...timezoneOptions, currentTimezone].filter(Boolean)));
-  }, [form]);
+  const timezoneChoices = useMemo(
+    () => buildTimezoneChoices(selectedTimezone, interview?.timezone),
+    [interview?.timezone, selectedTimezone]
+  );
 
   useEffect(() => {
     if (!selectedCandidateId) {
@@ -118,7 +131,7 @@ export function InterviewForm({ meta, mode = "create", interview, onSubmit }: In
         className="space-y-6"
         onSubmit={form.handleSubmit(async (values) => {
           try {
-            await onSubmit(values);
+            await onSubmit({ ...values, timezone: canonicalTimeZone(values.timezone) });
             toast.success(mode === "create" ? "Interview scheduled" : "Interview updated");
             if (mode === "create") {
               navigate("/interviews");
@@ -197,9 +210,9 @@ export function InterviewForm({ meta, mode = "create", interview, onSubmit }: In
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      {meta.types.map((type) => (
+                      {interviewTypeOptions.map((type) => (
                         <SelectItem key={type} value={type}>
-                          {type}
+                          {formatInterviewTypeLabel(type)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -262,7 +275,7 @@ export function InterviewForm({ meta, mode = "create", interview, onSubmit }: In
                     <SelectContent>
                       {timezoneChoices.map((timezone) => (
                         <SelectItem key={timezone} value={timezone}>
-                          {timezone}
+                          {formatTimezoneOptionLabel(timezone)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -284,19 +297,21 @@ export function InterviewForm({ meta, mode = "create", interview, onSubmit }: In
                 </FormItem>
               )}
             />
-            <FormField
-              control={form.control}
-              name="location"
-              render={({ field }) => (
-                <FormItem className="md:col-span-2">
-                  <FormLabel>Location</FormLabel>
-                  <FormControl>
-                    <Input {...field} placeholder="Office room, address, or remote" className="h-11 rounded-2xl" />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+            {mode !== "create" ? (
+              <FormField
+                control={form.control}
+                name="location"
+                render={({ field }) => (
+                  <FormItem className="md:col-span-2">
+                    <FormLabel>Location</FormLabel>
+                    <FormControl>
+                      <Input {...field} placeholder="Office room, address, or remote" className="h-11 rounded-2xl" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            ) : null}
             <FormField
               control={form.control}
               name="interviewers"
@@ -467,7 +482,18 @@ export function InterviewForm({ meta, mode = "create", interview, onSubmit }: In
         </Card>
 
         <div className="flex flex-wrap justify-end gap-3">
-          <Button type="button" variant="outline" className="rounded-2xl" onClick={() => navigate("/interviews")}>
+          <Button
+            type="button"
+            variant="outline"
+            className="rounded-2xl"
+            onClick={() => {
+              if (mode === "edit" && onCancel) {
+                onCancel();
+                return;
+              }
+              navigate("/interviews");
+            }}
+          >
             Cancel
           </Button>
           <Button type="submit" className="rounded-2xl">

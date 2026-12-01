@@ -62,7 +62,7 @@ const buildInterviewMatch = (query, upcomingOnly = false) => {
     const nextWeek = new Date(now);
     nextWeek.setDate(nextWeek.getDate() + 7);
     match.scheduledAt = { $gte: now, $lt: nextWeek };
-    match.status = { $nin: ["Cancelled"] };
+    match.status = { $nin: ["Cancelled", "Completed"] };
     return match;
   }
 

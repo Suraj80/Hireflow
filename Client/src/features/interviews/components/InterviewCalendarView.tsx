@@ -12,6 +12,7 @@ import {
   buildWeekDays,
   formatOfficeHourLabel,
   formatInterviewTime,
+  formatInterviewTypeLabel,
   getCalendarHourRowHeight,
   getInterviewLayout,
   statusAccentMap,
@@ -137,6 +138,9 @@ export function InterviewCalendarView({
                       if (!interview) {
                         return;
                       }
+                      if (!interview.permissions.canReschedule) {
+                        return;
+                      }
                       await onReschedule(interview.id, {
                         scheduledAt: buildRescheduleTimestamp(interview.scheduledAt, day, slot.hour, slot.minute),
                         reason: "Dragged on calendar",
@@ -160,8 +164,13 @@ export function InterviewCalendarView({
                         <HoverCardTrigger asChild>
                           <button
                             type="button"
-                            draggable
-                            onDragStart={() => setDraggingId(item.id)}
+                            draggable={item.permissions.canReschedule}
+                            onDragStart={() => {
+                              if (!item.permissions.canReschedule) {
+                                return;
+                              }
+                              setDraggingId(item.id);
+                            }}
                             onClick={() => onOpen(item.id)}
                             className={`absolute left-1.5 right-1.5 z-10 overflow-hidden rounded-2xl border border-white/20 bg-gradient-to-br ${statusAccentMap[item.status]} p-2 text-left text-white shadow-lg transition-transform hover:scale-[1.01]`}
                             style={{ top: layout.top + 48, height: visualHeight }}
@@ -177,18 +186,20 @@ export function InterviewCalendarView({
                               <span>{item.duration} min</span>
                               <span>{item.recruiter?.name?.split(" ")[0]}</span>
                             </div>
-                            <div
-                              className="absolute inset-x-0 bottom-0 h-2 cursor-row-resize bg-white/20"
-                              onMouseDown={(event) => {
-                                event.preventDefault();
-                                event.stopPropagation();
-                                setResizing({
-                                  id: item.id,
-                                  originY: event.clientY,
-                                  duration: item.duration,
-                                });
-                              }}
-                            />
+                            {item.permissions.canReschedule ? (
+                              <div
+                                className="absolute inset-x-0 bottom-0 h-2 cursor-row-resize bg-white/20"
+                                onMouseDown={(event) => {
+                                  event.preventDefault();
+                                  event.stopPropagation();
+                                  setResizing({
+                                    id: item.id,
+                                    originY: event.clientY,
+                                    duration: item.duration,
+                                  });
+                                }}
+                              />
+                            ) : null}
                           </button>
                         </HoverCardTrigger>
                         <HoverCardContent className="w-80 rounded-2xl">
@@ -201,7 +212,7 @@ export function InterviewCalendarView({
                             <div className="grid gap-1 text-sm">
                               <p>{item.round}</p>
                               <p>{formatInterviewTime(item.scheduledAt)} • {item.duration} min</p>
-                              <p>{item.type} • {item.interviewers.map((entry) => entry.name).join(", ")}</p>
+                              <p>{formatInterviewTypeLabel(item.type)} • {item.interviewers.map((entry) => entry.name).join(", ")}</p>
                             </div>
                           </div>
                         </HoverCardContent>

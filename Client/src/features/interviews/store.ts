@@ -7,6 +7,7 @@ import {
   defaultInterviewPagination,
   getStoredInterviewView,
   getWeekStart,
+  isUpcomingInterview,
   saveInterviewView,
 } from "@/features/interviews/helpers";
 import { Interview, InterviewFilters, InterviewPagination, InterviewView } from "@/features/interviews/types";
@@ -15,6 +16,15 @@ const syncInterview = (items: Interview[], interview: Interview) =>
   items.map((item) => (item.id === interview.id ? interview : item));
 
 const removeInterview = (items: Interview[], interviewId: string) => items.filter((item) => item.id !== interviewId);
+
+const patchUpcomingInterview = (items: Interview[], interview: Interview) => {
+  const without = removeInterview(items, interview.id);
+  if (!isUpcomingInterview(interview)) {
+    return without;
+  }
+
+  return [interview, ...without].slice(0, 8);
+};
 
 type InterviewsStoreState = {
   view: InterviewView;
@@ -172,7 +182,9 @@ export const useInterviewsStore = create<InterviewsStoreState>((set, get) => ({
     set((state) => ({
       items: [interview, ...state.items],
       calendarItems: [interview, ...state.calendarItems],
-      upcoming: [interview, ...state.upcoming].slice(0, 8),
+      upcoming: isUpcomingInterview(interview)
+        ? [interview, ...state.upcoming].slice(0, 8)
+        : state.upcoming,
     }));
     return interview;
   },
@@ -181,7 +193,7 @@ export const useInterviewsStore = create<InterviewsStoreState>((set, get) => ({
     set((state) => ({
       items: syncInterview(state.items, interview),
       calendarItems: syncInterview(state.calendarItems, interview),
-      upcoming: syncInterview(state.upcoming, interview),
+      upcoming: patchUpcomingInterview(state.upcoming, interview),
       selectedInterview: state.selectedInterview?.id === id ? interview : state.selectedInterview,
     }));
     return interview;
@@ -191,7 +203,7 @@ export const useInterviewsStore = create<InterviewsStoreState>((set, get) => ({
     set((state) => ({
       items: syncInterview(state.items, interview),
       calendarItems: syncInterview(state.calendarItems, interview),
-      upcoming: syncInterview(state.upcoming, interview),
+      upcoming: patchUpcomingInterview(state.upcoming, interview),
       selectedInterview: state.selectedInterview?.id === id ? interview : state.selectedInterview,
     }));
     return interview;
@@ -201,7 +213,7 @@ export const useInterviewsStore = create<InterviewsStoreState>((set, get) => ({
     set((state) => ({
       items: syncInterview(state.items, interview),
       calendarItems: syncInterview(state.calendarItems, interview),
-      upcoming: syncInterview(state.upcoming, interview),
+      upcoming: patchUpcomingInterview(state.upcoming, interview),
       selectedInterview: state.selectedInterview?.id === id ? interview : state.selectedInterview,
     }));
     return interview;
@@ -211,7 +223,7 @@ export const useInterviewsStore = create<InterviewsStoreState>((set, get) => ({
     set((state) => ({
       items: syncInterview(state.items, interview),
       calendarItems: syncInterview(state.calendarItems, interview),
-      upcoming: syncInterview(state.upcoming, interview),
+      upcoming: patchUpcomingInterview(state.upcoming, interview),
       selectedInterview: state.selectedInterview?.id === id ? interview : state.selectedInterview,
     }));
     return interview;

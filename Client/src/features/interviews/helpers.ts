@@ -12,6 +12,16 @@ import { WorkspaceSettings } from "@/features/settings/types";
 import { Interview, InterviewStatus } from "@/features/interviews/types";
 
 export const INTERVIEW_VIEW_STORAGE_KEY = "hireflow:interviews:view";
+
+const upcomingInterviewStatusSet = new Set<InterviewStatus>(["Scheduled", "Confirmed", "Rescheduled"]);
+
+export function isUpcomingInterview(interview: Pick<Interview, "status" | "scheduledAt">) {
+  if (!upcomingInterviewStatusSet.has(interview.status)) {
+    return false;
+  }
+
+  return new Date(interview.scheduledAt).getTime() >= Date.now();
+}
 export const defaultOfficeWeek: WorkspaceSettings["officeWeek"] = [
   "monday",
   "tuesday",
@@ -24,6 +34,7 @@ export const defaultOfficeHours: WorkspaceSettings["officeHours"] = {
   end: "18:00",
 };
 
+/** Curated IANA zones for scheduling (no aliases — each region appears once). */
 export const timezoneOptions = [
   "UTC",
   "Asia/Kolkata",
@@ -37,6 +48,67 @@ export const timezoneOptions = [
   "America/Los_Angeles",
   "Australia/Sydney",
 ] as const;
+
+export type TimezoneOption = (typeof timezoneOptions)[number];
+
+/** IANA legacy ids that share the same rules as a curated option (e.g. Calcutta → Kolkata). */
+const timezoneAliasToCanonical: Record<string, TimezoneOption | string> = {
+  "Asia/Calcutta": "Asia/Kolkata",
+};
+
+export function canonicalTimeZone(timeZone: string) {
+  const trimmed = timeZone.trim();
+  if (!trimmed) {
+    return "UTC";
+  }
+
+  return timezoneAliasToCanonical[trimmed] ?? trimmed;
+}
+
+const isValidIanaTimeZone = (timeZone: string) => {
+  try {
+    Intl.DateTimeFormat("en-US", { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** Merges saved or browser timezones into the curated list without duplicates. */
+export function buildTimezoneChoices(...extra: Array<string | null | undefined>) {
+  const merged = [...timezoneOptions, ...extra].filter((entry): entry is string => Boolean(entry?.trim()));
+  const unique: string[] = [];
+  const seenCanonical = new Set<string>();
+
+  for (const zone of merged) {
+    const canonical = canonicalTimeZone(zone);
+    if (seenCanonical.has(canonical) || !isValidIanaTimeZone(canonical)) {
+      continue;
+    }
+
+    seenCanonical.add(canonical);
+    unique.push(canonical);
+  }
+
+  return unique;
+}
+
+export function formatTimezoneOptionLabel(timeZone: string) {
+  if (!isValidIanaTimeZone(timeZone)) {
+    return timeZone;
+  }
+
+  try {
+    const formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      timeZoneName: "shortOffset",
+    });
+    const offset = formatter.formatToParts(new Date()).find((part) => part.type === "timeZoneName")?.value;
+    return offset ? `${timeZone} (${offset})` : timeZone;
+  } catch {
+    return timeZone;
+  }
+}
 
 export const weekdayOrder: Array<WorkspaceSettings["officeWeek"][number]> = [
   "sunday",
@@ -74,6 +146,14 @@ export const typeIconLabelMap = {
   Technical: "code",
 } as const;
 
+export function formatInterviewTypeLabel(type: string) {
+  if (type === "Video") {
+    return "Virtual";
+  }
+
+  return type;
+}
+
 export const defaultInterviewFilters = {
   search: "",
   team: "all",
@@ -98,7 +178,7 @@ export const defaultInterviewMeta = {
   interviewers: [],
   candidates: [],
   statuses: ["Scheduled", "Confirmed", "Completed", "Cancelled", "Rescheduled"],
-  types: ["Video", "Onsite", "Phone", "Panel", "Technical"],
+  types: ["Video", "Onsite"],
   feedbackStatuses: ["pending", "partial", "complete"],
 } as const;
 
@@ -256,7 +336,7 @@ export const buildCsvRows = (items: Interview[]) => {
     formatInterviewDate(item.scheduledAt),
     formatInterviewTime(item.scheduledAt),
     `${item.duration} min`,
-    item.type,
+    formatInterviewTypeLabel(item.type),
     item.interviewers.map((entry) => entry.name).join(", "),
     item.recruiter?.name || "",
     item.status,

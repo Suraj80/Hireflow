@@ -1,9 +1,16 @@
-import { BellRing, CalendarClock, Clock3, Eye, PencilLine, Trash2, XCircle } from "lucide-react";
+import { BellRing, CalendarClock, Clock3, Ellipsis, Eye, RotateCcw, Trash2, XCircle } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatInterviewDateTime, getInitials, statusToneMap } from "@/features/interviews/helpers";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { formatInterviewDateTime, formatInterviewTypeLabel, getInitials, statusToneMap } from "@/features/interviews/helpers";
 import { Interview } from "@/features/interviews/types";
 
 type UpcomingSidebarProps = {
@@ -50,45 +57,57 @@ export function UpcomingSidebar({ items, onView, onReschedule, onCancel, onDelet
                     <Clock3 className="h-3.5 w-3.5" />
                     {formatInterviewDateTime(item.scheduledAt)} | {item.duration} min
                   </div>
-                  <p>{item.type} | {item.interviewers.map((entry) => entry.name).join(", ")}</p>
+                  <p>{formatInterviewTypeLabel(item.type)} | {item.interviewers.map((entry) => entry.name).join(", ")}</p>
                 </div>
               </div>
             </div>
 
-            <div className="mt-4 flex flex-wrap gap-2">
+            <div className="mt-4 flex flex-wrap items-center gap-2">
               <Button variant="outline" size="sm" className="rounded-xl" onClick={() => onView(item.id)}>
                 <Eye className="mr-1.5 h-3.5 w-3.5" />
                 View
               </Button>
-              {item.permissions.canReschedule && (
+              {item.permissions.canReschedule ? (
                 <Button variant="outline" size="sm" className="rounded-xl" onClick={() => onReschedule(item)}>
-                  <PencilLine className="mr-1.5 h-3.5 w-3.5" />
+                  <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
                   Reschedule
                 </Button>
-              )}
-              {item.permissions.canCancel && (
-                <Button variant="outline" size="sm" className="rounded-xl" onClick={() => onCancel(item)}>
-                  <XCircle className="mr-1.5 h-3.5 w-3.5" />
-                  Cancel
-                </Button>
-              )}
-              {item.permissions.canDelete && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="rounded-xl text-destructive hover:text-destructive"
-                  onClick={() => onDelete(item)}
-                >
-                  <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-                  Delete
-                </Button>
-              )}
-              {item.permissions.canSendReminder && (
-                <Button variant="outline" size="sm" className="rounded-xl" onClick={() => onReminder(item)}>
-                  <BellRing className="mr-1.5 h-3.5 w-3.5" />
-                  Send reminder
-                </Button>
-              )}
+              ) : null}
+              {item.permissions.canCancel || item.permissions.canDelete || item.permissions.canSendReminder ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="icon" className="h-8 w-8 rounded-xl" aria-label="More actions">
+                      <Ellipsis className="h-3.5 w-3.5" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-48 rounded-2xl">
+                    {item.permissions.canSendReminder ? (
+                      <DropdownMenuItem className="rounded-xl" onClick={() => onReminder(item)}>
+                        <BellRing className="mr-2 h-4 w-4" />
+                        Send reminder
+                      </DropdownMenuItem>
+                    ) : null}
+                    {item.permissions.canCancel ? (
+                      <DropdownMenuItem className="rounded-xl" onClick={() => onCancel(item)}>
+                        <XCircle className="mr-2 h-4 w-4" />
+                        Cancel
+                      </DropdownMenuItem>
+                    ) : null}
+                    {item.permissions.canDelete ? (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          className="rounded-xl text-destructive focus:text-destructive"
+                          onClick={() => onDelete(item)}
+                        >
+                          <Trash2 className="mr-2 h-4 w-4" />
+                          Delete
+                        </DropdownMenuItem>
+                      </>
+                    ) : null}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : null}
             </div>
           </div>
         ))}

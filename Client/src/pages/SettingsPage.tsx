@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { departmentsApi } from "@/features/departments/api";
-import { timezoneOptions } from "@/features/interviews/helpers";
+import { buildTimezoneChoices, canonicalTimeZone, formatTimezoneOptionLabel } from "@/features/interviews/helpers";
 import { DepartmentItem } from "@/features/departments/types";
 import { settingsApi } from "@/features/settings/api";
 import {
@@ -568,17 +568,17 @@ export default function SettingsPage() {
               <div className="space-y-2">
                 <Label>Default timezone</Label>
                 <Select
-                  value={workspaceSettings.defaultTimezone}
+                  value={canonicalTimeZone(workspaceSettings.defaultTimezone)}
                   disabled={loadingWorkspace || savingWorkspace}
-                  onValueChange={(value) => handleWorkspaceChange("defaultTimezone", value)}
+                  onValueChange={(value) => handleWorkspaceChange("defaultTimezone", canonicalTimeZone(value))}
                 >
                   <SelectTrigger className="h-11 rounded-2xl">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {Array.from(new Set([...timezoneOptions, workspaceSettings.defaultTimezone].filter(Boolean))).map((timezone) => (
+                    {buildTimezoneChoices(workspaceSettings.defaultTimezone).map((timezone) => (
                       <SelectItem key={timezone} value={timezone}>
-                        {timezone}
+                        {formatTimezoneOptionLabel(timezone)}
                       </SelectItem>
                     ))}
                   </SelectContent>

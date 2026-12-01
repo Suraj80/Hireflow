@@ -195,7 +195,7 @@ const getDashboardOverview = async (req, res) => {
     const upcomingInterviewsPromise = Interview.find({
       ...interviewMatch,
       scheduledAt: { $gte: nextWeekStart, $lt: nextWeekEnd },
-      status: { $nin: ["Cancelled"] },
+      status: { $nin: ["Cancelled", "Completed"] },
     })
       .populate("candidateId", "name")
       .populate("jobId", "title")
@@ -206,7 +206,7 @@ const getDashboardOverview = async (req, res) => {
     const upcomingInterviewsCountPromise = Interview.countDocuments({
       ...interviewMatch,
       scheduledAt: { $gte: nextWeekStart, $lt: nextWeekEnd },
-      status: { $nin: ["Cancelled"] },
+      status: { $nin: ["Cancelled", "Completed"] },
     });
 
     const recentStageActivityPromise = Candidate.aggregate([

@@ -26,6 +26,7 @@ const {
   interviewRescheduleSchema,
   interviewStatusOptions,
   interviewStatusSchema,
+  interviewTypeCreateOptions,
   interviewTypeOptions,
   interviewUpdateSchema,
 } = require("../validation/interview.validation");
@@ -121,16 +122,23 @@ const canSubmitFeedback = (interview, user) =>
         (interview.interviewers || []).some((interviewer) => interviewer._id?.toString?.() === user.id || interviewer.toString?.() === user.id))
   );
 
-const derivePermissions = (interview, user) => ({
-  canView: Boolean(user),
-  canEdit: canManageInterview(interview, user),
-  canReschedule: canManageInterview(interview, user),
-  canCancel: canManageInterview(interview, user),
-  canDelete: canManageInterview(interview, user),
-  canComplete: canManageInterview(interview, user),
-  canSendReminder: canManageInterview(interview, user),
-  canSubmitFeedback: canSubmitFeedback(interview, user),
-});
+const isInterviewLocked = (status) => ["Completed", "Cancelled"].includes(status);
+
+const derivePermissions = (interview, user) => {
+  const canManage = canManageInterview(interview, user);
+  const locked = isInterviewLocked(interview.status);
+
+  return {
+    canView: Boolean(user),
+    canEdit: canManage && !locked,
+    canReschedule: canManage && !locked,
+    canCancel: canManage && !locked,
+    canDelete: canManage,
+    canComplete: canManage && !locked,
+    canSendReminder: canManage && !locked,
+    canSubmitFeedback: canSubmitFeedback(interview, user),
+  };
+};
 
 const appendAudit = (interview, actorId, action, note = "", meta = null) => {
   interview.auditTrail.unshift({
@@ -337,7 +345,7 @@ const loadInterviewMeta = async () => {
       job: normalizeJob(candidate.jobId),
     })),
     statuses: interviewStatusOptions,
-    types: interviewTypeOptions,
+    types: interviewTypeCreateOptions,
     feedbackStatuses: feedbackStatusOptions,
   };
 };
@@ -501,7 +509,13 @@ const getInterviewsCalendar = async (req, res) => {
       weekStart,
       weekEnd,
       items: mappedItems,
-      upcoming: mappedItems.filter((item) => new Date(item.scheduledAt).getTime() >= Date.now()).slice(0, 8),
+      upcoming: mappedItems
+        .filter(
+          (item) =>
+            new Date(item.scheduledAt).getTime() >= Date.now() &&
+            !["Completed", "Cancelled"].includes(item.status)
+        )
+        .slice(0, 8),
     });
   } catch (error) {
     return res.status(500).json({ message: error.message });
@@ -824,6 +838,10 @@ const rescheduleInterview = async (req, res) => {
 
     if (!canManageInterview(interview, req.user)) {
       return res.status(403).json({ message: "Forbidden" });
+    }
+
+    if (isInterviewLocked(interview.status)) {
+      return res.status(409).json({ message: "Completed or cancelled interviews cannot be rescheduled" });
     }
 
     const nextDuration = parsedBody.data.duration || interview.duration;

@@ -4,6 +4,7 @@ const objectIdSchema = z.string().regex(/^[a-f\d]{24}$/i, "Invalid identifier");
 
 const interviewStatusOptions = ["Scheduled", "Confirmed", "Completed", "Cancelled", "Rescheduled"];
 const interviewTypeOptions = ["Video", "Onsite", "Phone", "Panel", "Technical"];
+const interviewTypeCreateOptions = ["Video", "Onsite"];
 const recommendationOptions = ["Strong Hire", "Hire", "Leaning Hire", "No Hire", "Strong No Hire"];
 const feedbackStatusOptions = ["pending", "partial", "complete"];
 const allowedSorts = ["scheduledAt-desc", "scheduledAt-asc", "candidate", "status", "round"];
@@ -20,7 +21,7 @@ const interviewPayloadSchema = z.object({
   candidateId: objectIdSchema,
   jobId: objectIdSchema,
   round: z.string().trim().min(2).max(100),
-  type: z.enum(interviewTypeOptions),
+  type: z.enum(interviewTypeCreateOptions),
   status: z.enum(interviewStatusOptions).optional().default("Scheduled"),
   date: z.string().trim().min(1, "Date is required"),
   time: z.string().trim().min(1, "Time is required"),
@@ -145,6 +146,7 @@ module.exports = {
   interviewRescheduleSchema,
   interviewStatusOptions,
   interviewStatusSchema,
+  interviewTypeCreateOptions,
   interviewTypeOptions,
   interviewUpdateSchema,
   recommendationOptions,
