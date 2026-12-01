@@ -16,13 +16,14 @@ const formatOfferPayload = (values: OfferFormValues, intent: "draft" | "finalize
 });
 
 export const offersApi = {
-  list: async (params: { page: number; limit: number; status: string; search: string }) => {
+  list: async (params: { page: number; limit: number; status: string; search: string; candidateId?: string }) => {
     const response = await api.get<OfferListResponse>("/offers", {
       params: {
         page: params.page,
         limit: params.limit,
         status: params.status === "all" ? undefined : params.status,
         search: params.search || undefined,
+        candidateId: params.candidateId || undefined,
       },
     });
 

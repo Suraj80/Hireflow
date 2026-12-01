@@ -93,8 +93,10 @@ const buildOfferShareUrl = (publicToken) => `${getClientBaseUrl()}/offers/${publ
 
 const buildOfferPdfPayload = ({ offer, workspaceSettings }) => ({
   candidateName: offer.candidateId?.name || "Candidate",
+  candidateLocation: offer.candidateId?.location || "",
   department: offer.jobId?.department || "",
   location: offer.jobId?.location || "",
+  jobTitle: offer.jobId?.title || "",
   title: offer.title,
   salaryAmount: offer.salaryAmount,
   bonusAmount: offer.bonusAmount,
@@ -103,10 +105,13 @@ const buildOfferPdfPayload = ({ offer, workspaceSettings }) => ({
   startDate: offer.startDate,
   expiresAt: offer.expiresAt,
   letterHtml: offer.letterHtml,
-  notes: offer.notes,
   status: offer.status,
   version: offer.version,
   companyName: workspaceSettings?.companyName || "HireFlow",
+  officeHoursStart: workspaceSettings?.officeHours?.start || "09:00",
+  officeHoursEnd: workspaceSettings?.officeHours?.end || "18:00",
+  signatoryName: offer.updatedBy?.name || offer.createdBy?.name || "Human Resources",
+  signatoryTitle: "HR Manager",
 });
 
 const buildDefaultLetterHtml = ({ candidateName, title, salaryAmount, currency, startDate, companyName }) => {
@@ -277,6 +282,20 @@ const getOffersMeta = async (_req, res) => {
       .sort({ updatedAt: -1 })
       .limit(200);
 
+    const candidateIds = candidates.map((candidate) => candidate._id);
+    const existingOffers = candidateIds.length
+      ? await Offer.find({ candidateId: { $in: candidateIds }, deletedAt: null })
+          .select("candidateId")
+          .sort({ createdAt: -1 })
+      : [];
+    const offerIdByCandidateId = new Map();
+    for (const offer of existingOffers) {
+      const key = String(offer.candidateId);
+      if (!offerIdByCandidateId.has(key)) {
+        offerIdByCandidateId.set(key, String(offer._id));
+      }
+    }
+
     return res.status(200).json({
       candidates: candidates.map((candidate) => ({
         id: candidate._id,
@@ -285,6 +304,7 @@ const getOffersMeta = async (_req, res) => {
         stage: candidate.stage,
         recruiterAssigned: normalizeUser(candidate.recruiterAssigned),
         job: normalizeJob(candidate.jobId),
+        existingOfferId: offerIdByCandidateId.get(String(candidate._id)) || null,
       })),
       statuses: offerStatusOptions,
     });
@@ -309,6 +329,10 @@ const listOffers = async (req, res) => {
 
     if (filters.status !== "all") {
       query.status = filters.status;
+    }
+
+    if (filters.candidateId) {
+      query.candidateId = filters.candidateId;
     }
 
     if (filters.search) {
@@ -386,14 +410,16 @@ const downloadOfferPdf = async (req, res) => {
     await syncExpiredOffers();
 
     const offer = await Offer.findOne({ _id: req.params.id, deletedAt: null })
-      .populate("candidateId", "name email")
-      .populate("jobId", "title department location");
+      .populate("candidateId", "name email location")
+      .populate("jobId", "title department location")
+      .populate("createdBy", "name")
+      .populate("updatedBy", "name");
 
     if (!offer) {
       return res.status(404).json({ message: "Offer not found" });
     }
 
-    const workspaceSettings = await WorkspaceSetting.findOne().select("companyName");
+    const workspaceSettings = await WorkspaceSetting.findOne().select("companyName officeHours");
 
     await createAuditLog({
       req,
@@ -435,14 +461,16 @@ const createOffer = async (req, res) => {
     }
 
     const { candidate, job } = dependencyState;
-    const existingActiveOffer = await Offer.findOne({
+    const existingOffer = await Offer.findOne({
       candidateId: candidate._id,
       deletedAt: null,
-      status: { $in: ["Draft", "Sent"] },
     }).select("_id status");
 
-    if (existingActiveOffer) {
-      return res.status(409).json({ message: "This candidate already has an active offer in progress" });
+    if (existingOffer) {
+      return res.status(409).json({
+        message: "This candidate already has an offer. Edit the existing offer instead.",
+        existingOfferId: String(existingOffer._id),
+      });
     }
 
     const workspaceSettings = await WorkspaceSetting.findOne().select("companyName");
@@ -901,14 +929,16 @@ const downloadPublicOfferPdf = async (req, res) => {
     await syncExpiredOffers();
 
     const offer = await Offer.findOne({ publicToken: req.params.token, deletedAt: null })
-      .populate("candidateId", "name email")
-      .populate("jobId", "title department location");
+      .populate("candidateId", "name email location")
+      .populate("jobId", "title department location")
+      .populate("createdBy", "name")
+      .populate("updatedBy", "name");
 
     if (!offer) {
       return res.status(404).json({ message: "Offer not found" });
     }
 
-    const workspaceSettings = await WorkspaceSetting.findOne().select("companyName");
+    const workspaceSettings = await WorkspaceSetting.findOne().select("companyName officeHours");
 
     await streamOfferPdf(res, buildOfferPdfPayload({ offer, workspaceSettings }));
   } catch (error) {

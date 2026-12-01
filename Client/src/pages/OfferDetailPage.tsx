@@ -1,21 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import {
-  ArrowLeft,
-  Copy,
-  Download,
-  LoaderCircle,
-  MailCheck,
-  Pencil,
-  Trash2,
-  XCircle,
-} from "lucide-react";
+import { ArrowLeft, Download, FileText, LoaderCircle, MailCheck, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 import { offersApi } from "@/features/offers/api";
 import {
   formatOfferDate,
@@ -24,12 +14,17 @@ import {
   triggerBlobDownload,
 } from "@/features/offers/helpers";
 import { Offer, OfferStatus } from "@/features/offers/types";
+import { settingsApi } from "@/features/settings/api";
 
 function LoadingState() {
   return (
-    <div className="space-y-4">
-      <Skeleton className="h-24 rounded-[28px]" />
-      <Skeleton className="h-[640px] rounded-[28px]" />
+    <div className="mx-auto max-w-4xl">
+      <Card className="border border-border">
+        <CardContent className="flex items-center gap-3 p-8 text-muted-foreground">
+          <LoaderCircle className="h-5 w-5 animate-spin" />
+          Loading offer details...
+        </CardContent>
+      </Card>
     </div>
   );
 }
@@ -41,12 +36,17 @@ export default function OfferDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
+  const [companyName, setCompanyName] = useState("HireFlow");
 
   const loadOffer = async () => {
     try {
       setLoading(true);
-      const response = await offersApi.getById(offerId);
+      const [response, workspace] = await Promise.all([
+        offersApi.getById(offerId),
+        settingsApi.getWorkspace().catch(() => null),
+      ]);
       setOffer(response);
+      setCompanyName(workspace?.companyName || "HireFlow");
       setError(null);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Unable to load offer");
@@ -58,19 +58,6 @@ export default function OfferDetailPage() {
   useEffect(() => {
     void loadOffer();
   }, [offerId]);
-
-  const handleCopyLink = async () => {
-    if (!offer) {
-      return;
-    }
-
-    try {
-      await navigator.clipboard.writeText(offer.shareUrl);
-      toast.success("Offer link copied");
-    } catch (_error) {
-      toast.error("Unable to copy offer link");
-    }
-  };
 
   const handleDownloadPdf = async () => {
     if (!offer) {
@@ -163,20 +150,13 @@ export default function OfferDetailPage() {
 
   if (error || !offer) {
     return (
-      <div className="space-y-6 animate-fade-in">
-        <div className="flex items-center gap-3">
-          <Link to="/offers">
-            <Button variant="ghost" size="icon" className="h-10 w-10 rounded-2xl">
-              <ArrowLeft className="h-4 w-4" />
-            </Button>
-          </Link>
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight">Offer Details</h1>
-            <p className="mt-1 text-muted-foreground">Review the full offer from a dedicated page.</p>
-          </div>
-        </div>
-
-        <Alert variant="destructive" className="rounded-[28px]">
+      <div className="mx-auto max-w-4xl space-y-6 animate-fade-in">
+        <Link to="/offers">
+          <Button variant="ghost" size="icon" className="h-10 w-10 rounded-2xl">
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+        </Link>
+        <Alert variant="destructive" className="border border-destructive/20">
           <AlertTitle>Unable to load offer</AlertTitle>
           <AlertDescription>{error || "Offer not found"}</AlertDescription>
         </Alert>
@@ -184,124 +164,174 @@ export default function OfferDetailPage() {
     );
   }
 
+  const departmentLabel = offer.job?.department || "Department";
+
+  const nextStepHint: Record<OfferStatus, string> = {
+    Draft: "When the letter looks right, mark it sent to notify the candidate by email.",
+    Sent: "Record the candidate's response once you've heard back.",
+    Accepted: "Offer accepted. Download the PDF for your records if needed.",
+    Declined: "Offer declined. You can remove this record or keep it for audit.",
+    Withdrawn: "Offer withdrawn. No further action is required.",
+    Expired: "This offer has expired.",
+  };
+
   return (
-    <div className="space-y-6 animate-fade-in">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex items-center gap-3">
-          <Link to="/offers">
-            <Button variant="ghost" size="icon" className="h-10 w-10 rounded-2xl">
-              <ArrowLeft className="h-4 w-4" />
-            </Button>
-          </Link>
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight">{offer.candidate?.name || "Offer Details"}</h1>
-            <p className="mt-1 text-muted-foreground">
-              Review offer status, letter content, version history, and candidate decision details.
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" className="rounded-2xl" onClick={() => navigate("/offers")}>
-            Back
+    <div className="mx-auto max-w-4xl space-y-6 animate-fade-in pb-8">
+      <div className="flex items-center justify-between gap-3">
+        <Link to="/offers">
+          <Button variant="ghost" className="rounded-2xl" type="button">
+            <ArrowLeft className="mr-2 h-4 w-4" />
+            Back to offers
           </Button>
+        </Link>
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <Button variant="outline" className="rounded-2xl" onClick={() => navigate(`/offers/${offer.id}/edit`)}>
             <Pencil className="mr-2 h-4 w-4" />
             Edit
           </Button>
+          <Button
+            variant="outline"
+            className="rounded-2xl border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+            disabled={working}
+            onClick={() => void handleDelete()}
+          >
+            <Trash2 className="mr-2 h-4 w-4" />
+            Delete
+          </Button>
         </div>
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
-        <Card className="rounded-[28px] border border-border/80 shadow-sm">
-          <CardHeader>
-            <CardTitle>Offer Letter</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="prose prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: offer.letterHtml }} />
-          </CardContent>
-        </Card>
-
-        <div className="space-y-6">
-          <Card className="rounded-[28px] border border-border/80 shadow-sm">
-            <CardHeader>
-              <CardTitle>Status and Terms</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <Badge variant="outline" className={`rounded-full border ${offerStatusTone[offer.status]}`}>
+      <Card className="border border-border">
+        <CardHeader>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="secondary">{departmentLabel}</Badge>
+              <Badge variant="outline">Version {offer.version}</Badge>
+              <Badge variant="outline" className={`border ${offerStatusTone[offer.status]}`}>
                 {offer.status}
               </Badge>
-              <p className="text-sm"><strong>Candidate:</strong> {offer.candidate?.name || "Candidate"}</p>
-              <p className="text-sm"><strong>Role:</strong> {offer.title}</p>
-              <p className="text-sm"><strong>Job:</strong> {offer.job?.title || "No job linked"}</p>
-              <p className="text-sm"><strong>Department:</strong> {offer.job?.department || "Not set"}</p>
-              <p className="text-sm"><strong>Compensation:</strong> {formatOfferMoney(offer.salaryAmount, offer.currency)}</p>
-              <p className="text-sm"><strong>Bonus:</strong> {formatOfferMoney(offer.bonusAmount, offer.currency)}</p>
-              <p className="text-sm"><strong>Equity:</strong> {offer.equity || "Not set"}</p>
-              <p className="text-sm"><strong>Start:</strong> {formatOfferDate(offer.startDate)}</p>
-              <p className="text-sm"><strong>Expires:</strong> {formatOfferDate(offer.expiresAt)}</p>
-              <p className="text-sm"><strong>Version:</strong> v{offer.version}</p>
-              <p className="text-sm"><strong>Share link:</strong> <span className="break-all text-muted-foreground">{offer.shareUrl}</span></p>
+            </div>
+            <Button variant="outline" className="rounded-2xl" disabled={working} onClick={() => void handleDownloadPdf()}>
+              <Download className="mr-2 h-4 w-4" />
+              Download PDF
+            </Button>
+          </div>
+          <CardTitle className="mt-2 text-2xl">{offer.title}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="rounded-2xl border border-border/80 p-4">
+              <p className="text-sm text-muted-foreground">Candidate</p>
+              <p className="mt-1 font-medium">{offer.candidate?.name || "Candidate"}</p>
+              {offer.candidate?.email ? (
+                <p className="mt-1 text-xs text-muted-foreground">{offer.candidate.email}</p>
+              ) : null}
+            </div>
+            <div className="rounded-2xl border border-border/80 p-4">
+              <p className="text-sm text-muted-foreground">Company</p>
+              <p className="mt-1 font-medium">{companyName}</p>
+            </div>
+            <div className="rounded-2xl border border-border/80 p-4">
+              <p className="text-sm text-muted-foreground">Compensation</p>
+              <p className="mt-1 font-medium">{formatOfferMoney(offer.salaryAmount, offer.currency)}</p>
+              {offer.bonusAmount !== null || offer.equity ? (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Bonus {formatOfferMoney(offer.bonusAmount, offer.currency)}
+                  {offer.equity ? ` · Equity ${offer.equity}` : ""}
+                </p>
+              ) : null}
+            </div>
+            <div className="rounded-2xl border border-border/80 p-4">
+              <p className="text-sm text-muted-foreground">Start / expires</p>
+              <p className="mt-1 font-medium">
+                {formatOfferDate(offer.startDate)} | {formatOfferDate(offer.expiresAt)}
+              </p>
+            </div>
+          </div>
+
+          {offer.job?.title ? (
+            <p className="text-sm text-muted-foreground">
+              Linked job: <span className="font-medium text-foreground">{offer.job.title}</span>
+            </p>
+          ) : null}
+
+          <div className="rounded-2xl border border-border/80 p-5">
+            <div className="mb-3 flex items-center gap-2">
+              <FileText className="h-4 w-4 text-muted-foreground" />
+              <p className="font-medium">Offer letter</p>
+            </div>
+            <div className="prose prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: offer.letterHtml }} />
+          </div>
+
+          {(offer.decisionName || offer.decisionMessage) && (
+            <div className="rounded-2xl border border-border/80 bg-muted/20 p-4 text-sm">
               {offer.decisionName ? (
-                <p className="text-sm"><strong>Decision by:</strong> {offer.decisionName}</p>
+                <p>
+                  <span className="text-muted-foreground">Decision by:</span> {offer.decisionName}
+                </p>
               ) : null}
               {offer.decisionMessage ? (
-                <p className="text-sm"><strong>Decision note:</strong> {offer.decisionMessage}</p>
+                <p className="mt-1">
+                  <span className="text-muted-foreground">Note:</span> {offer.decisionMessage}
+                </p>
               ) : null}
-            </CardContent>
-          </Card>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
-          <Card className="rounded-[28px] border border-border/80 shadow-sm">
-            <CardHeader>
-              <CardTitle>Actions</CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-wrap gap-2">
-              <Button variant="outline" className="rounded-2xl" onClick={() => void handleCopyLink()}>
-                <Copy className="mr-2 h-4 w-4" />
-                Copy link
-              </Button>
-              <Button variant="outline" className="rounded-2xl" disabled={working} onClick={() => void handleDownloadPdf()}>
-                <Download className="mr-2 h-4 w-4" />
-                Download PDF
-              </Button>
-              {offer.status === "Draft" ? (
-                <Button className="rounded-2xl" disabled={working} onClick={() => void handleSendOffer()}>
-                  <MailCheck className="mr-2 h-4 w-4" />
-                  Mark sent
+      <Card className="border border-border">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base font-semibold">Next steps</CardTitle>
+          <p className="text-sm text-muted-foreground">{nextStepHint[offer.status]}</p>
+        </CardHeader>
+        <CardContent className="space-y-4 pt-0">
+          {offer.status === "Draft" ? (
+            <Button className="h-11 w-full rounded-2xl sm:w-auto" disabled={working} onClick={() => void handleSendOffer()}>
+              <MailCheck className="mr-2 h-4 w-4" />
+              Mark as sent
+            </Button>
+          ) : null}
+
+          {offer.status === "Sent" ? (
+            <div className="space-y-3">
+              <p className="text-sm font-medium">Candidate response</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Button className="h-11 rounded-2xl" disabled={working} onClick={() => void handleUpdateStatus("Accepted")}>
+                  Mark accepted
                 </Button>
-              ) : null}
-              {offer.status === "Sent" ? (
-                <>
-                  <Button variant="outline" className="rounded-2xl" disabled={working} onClick={() => void handleUpdateStatus("Accepted")}>
-                    Accept
-                  </Button>
-                  <Button variant="outline" className="rounded-2xl" disabled={working} onClick={() => void handleUpdateStatus("Declined")}>
-                    Decline
-                  </Button>
-                  <Button variant="outline" className="rounded-2xl" disabled={working} onClick={() => void handleUpdateStatus("Withdrawn")}>
-                    <XCircle className="mr-2 h-4 w-4" />
-                    Withdraw
-                  </Button>
-                </>
-              ) : null}
-              <Button variant="outline" className="rounded-2xl text-destructive" disabled={working} onClick={() => void handleDelete()}>
-                <Trash2 className="mr-2 h-4 w-4" />
-                Delete
+                <Button
+                  variant="outline"
+                  className="h-11 rounded-2xl"
+                  disabled={working}
+                  onClick={() => void handleUpdateStatus("Declined")}
+                >
+                  Mark declined
+                </Button>
+              </div>
+              <Button
+                variant="link"
+                className="h-auto px-0 text-muted-foreground"
+                disabled={working}
+                onClick={() => void handleUpdateStatus("Withdrawn")}
+              >
+                Withdraw this offer
               </Button>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
+            </div>
+          ) : null}
+        </CardContent>
+      </Card>
 
-      <Card className="rounded-[28px] border border-border/80 shadow-sm">
+      <Card className="border border-border">
         <CardHeader>
-          <CardTitle>Version History</CardTitle>
+          <CardTitle className="text-lg">Version history</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           {offer.versions.length === 0 ? (
             <p className="text-sm text-muted-foreground">No amendments recorded yet.</p>
           ) : (
             offer.versions.map((version) => (
-              <div key={`${version.version}-${version.changedAt}`} className="rounded-[18px] border border-border/80 p-4">
+              <div key={`${version.version}-${version.changedAt}`} className="rounded-2xl border border-border/80 p-4">
                 <div className="flex items-center justify-between gap-4">
                   <p className="font-medium">Version {version.version}</p>
                   <p className="text-xs text-muted-foreground">{new Date(version.changedAt).toLocaleString()}</p>

@@ -74,6 +74,7 @@ const offerListQuerySchema = z.object({
   ).default(10),
   status: z.string().trim().optional().default("all"),
   search: z.string().trim().optional().default(""),
+  candidateId: objectIdSchema.optional(),
 });
 
 const publicOfferDecisionSchema = z.object({

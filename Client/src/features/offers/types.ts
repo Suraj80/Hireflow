@@ -88,6 +88,7 @@ export type OfferMetaResponse = {
     stage: string;
     recruiterAssigned: OfferUserSummary | null;
     job: OfferJobSummary | null;
+    existingOfferId?: string | null;
   }>;
   statuses: OfferStatus[];
 };

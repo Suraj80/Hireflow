@@ -17,8 +17,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { ListResultsLoading } from "@/components/ListResultsLoading";
 import { CandidateTable } from "@/features/candidates/components/CandidateTable";
 import { averageAiScore, downloadCandidatesCsv } from "@/features/candidates/helpers";
 import { candidateInterviewModeOptions, candidateInterviewStatusOptions } from "@/features/candidates/schema";
@@ -34,15 +34,6 @@ import { useDebouncedValue } from "@/hooks/use-debounced-value";
 
 const EMPTY_CANDIDATES: Candidate[] = [];
 const EMPTY_SELECTED_IDS: string[] = [];
-
-function LoadingState() {
-  return (
-    <div className="space-y-4">
-      <Skeleton className="h-28 rounded-[28px]" />
-      <Skeleton className="h-[520px] rounded-[28px]" />
-    </div>
-  );
-}
 
 function EmptyState({ canManageCandidates, onCreate }: { canManageCandidates: boolean; onCreate: () => void }) {
   return (
@@ -111,6 +102,7 @@ export default function CandidatesPage() {
   const [working, setWorking] = useState(false);
   const [searchInput, setSearchInput] = useState(filters.search);
   const debouncedSearch = useDebouncedValue(searchInput, 1500);
+  const listLoading = loading;
 
   useEffect(() => {
     void fetchCandidates();
@@ -439,8 +431,8 @@ export default function CandidatesPage() {
         </Card>
       )}
 
-      {loading ? (
-        <LoadingState />
+      {listLoading ? (
+        <ListResultsLoading message="Loading candidates…" />
       ) : error ? (
         <Alert variant="destructive" className="rounded-[28px]">
           <AlertCircle className="h-4 w-4" />
@@ -596,7 +588,7 @@ export default function CandidatesPage() {
         </DialogContent>
       </Dialog>
 
-      {!loading && !error && safeCandidates.length > 0 && (
+      {!listLoading && !error && safeCandidates.length > 0 && (
         <div className="flex flex-col gap-3 rounded-[28px] border border-border/80 bg-card p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-muted-foreground">
             Page {safePagination.page} of {safePagination.totalPages} | {safePagination.total} total candidates

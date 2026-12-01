@@ -2,23 +2,14 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AlertCircle, BriefcaseBusiness, Plus } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
+import { ListResultsLoading } from "@/components/ListResultsLoading";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 import { JobFilters } from "@/features/jobs/components/JobFilters";
 import { JobTable } from "@/features/jobs/components/JobTable";
 import { useJobsStore } from "@/features/jobs/store";
 import { Job } from "@/features/jobs/types";
-
-function LoadingState() {
-  return (
-    <div className="space-y-4">
-      <Skeleton className="h-28 rounded-[28px]" />
-      <Skeleton className="h-[420px] rounded-[28px]" />
-    </div>
-  );
-}
 
 function EmptyState({ canManageJobs, onCreate }: { canManageJobs: boolean; onCreate: () => void }) {
   return (
@@ -60,6 +51,7 @@ export default function JobsPage() {
     archiveJob,
   } = useJobsStore();
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
+  const listLoading = loading;
 
   useEffect(() => {
     void fetchJobs();
@@ -102,8 +94,8 @@ export default function JobsPage() {
         onReset={resetFilters}
       />
 
-      {loading ? (
-        <LoadingState />
+      {listLoading ? (
+        <ListResultsLoading message="Loading jobs…" />
       ) : error ? (
         <Alert variant="destructive" className="rounded-[28px]">
           <AlertCircle className="h-4 w-4" />
@@ -127,7 +119,7 @@ export default function JobsPage() {
         />
       )}
 
-      {!loading && !error && jobs.length > 0 && (
+      {!listLoading && !error && jobs.length > 0 && (
         <div className="flex flex-col gap-3 rounded-[28px] border border-border/80 bg-card p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-muted-foreground">
             Page {pagination.page} of {pagination.totalPages} | {pagination.total} total jobs

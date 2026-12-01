@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, LoaderCircle, Save } from "lucide-react";
+import { ArrowLeft, BriefcaseBusiness, Building2, LoaderCircle, Mail, Save, UserRound } from "lucide-react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { StageBadge } from "@/features/candidates/components/StageBadge";
+import { getCandidateInitials } from "@/features/candidates/helpers";
+import { CandidateStage } from "@/features/candidates/types";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -32,8 +36,86 @@ const defaultMeta: OfferMetaResponse = {
   statuses: ["Draft", "Sent", "Accepted", "Declined", "Withdrawn", "Expired"],
 };
 
-/** Set to true when the candidate context sidebar should be visible again. */
-const showCandidateContext = false;
+type OfferCandidateOption = OfferMetaResponse["candidates"][number];
+
+function OfferCandidateContextBar({ candidate }: { candidate: OfferCandidateOption | null }) {
+  if (!candidate) {
+    return (
+      <Card className="rounded-[28px] border border-dashed border-border/80 bg-muted/15 shadow-sm">
+        <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-4">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-muted">
+              <UserRound className="h-6 w-6 text-muted-foreground" />
+            </div>
+            <div>
+              <p className="font-semibold">Candidate context</p>
+              <p className="text-sm text-muted-foreground">Select a candidate below to preview job, stage, and recruiter details.</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const stage = candidate.stage as CandidateStage;
+
+  return (
+    <Card className="overflow-hidden rounded-[28px] border border-border/80 bg-gradient-to-br from-primary/[0.07] via-card to-card shadow-sm">
+      <CardContent className="p-0">
+        <div className="flex flex-col gap-5 p-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex min-w-0 items-center gap-4">
+            <Avatar className="h-14 w-14 border border-border/60">
+              <AvatarFallback className="text-sm font-semibold gradient-primary text-primary-foreground">
+                {getCandidateInitials(candidate.name)}
+              </AvatarFallback>
+            </Avatar>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="truncate text-lg font-semibold">{candidate.name}</p>
+                {candidate.stage ? <StageBadge stage={stage} /> : null}
+              </div>
+              <a
+                href={`mailto:${candidate.email}`}
+                className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <Mail className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{candidate.email || "Email not available"}</span>
+              </a>
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3 lg:max-w-2xl lg:flex-1">
+            <div className="rounded-2xl border border-border/70 bg-background/60 px-4 py-3">
+              <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                <BriefcaseBusiness className="h-3.5 w-3.5" />
+                Applied role
+              </div>
+              <p className="mt-1 truncate text-sm font-medium">{candidate.job?.title || "No linked job"}</p>
+            </div>
+            <div className="rounded-2xl border border-border/70 bg-background/60 px-4 py-3">
+              <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                <Building2 className="h-3.5 w-3.5" />
+                Department
+              </div>
+              <p className="mt-1 truncate text-sm font-medium">{candidate.job?.department || "Not set"}</p>
+            </div>
+            <div className="rounded-2xl border border-border/70 bg-background/60 px-4 py-3">
+              <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                <UserRound className="h-3.5 w-3.5" />
+                Recruiter
+              </div>
+              <p className="mt-1 truncate text-sm font-medium">{candidate.recruiterAssigned?.name || "Unassigned"}</p>
+            </div>
+          </div>
+
+          <Button variant="outline" className="shrink-0 rounded-2xl" asChild>
+            <Link to={`/candidates/${candidate.id}`}>View profile</Link>
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
 
 const toFormValues = (offer: Offer): OfferFormValues => ({
   candidateId: offer.candidate?.id || "",
@@ -77,6 +159,18 @@ export default function CreateOfferPage() {
         const nextWorkspaceCurrency = workspaceResponse?.defaultCurrency || defaultForm.currency;
         setWorkspaceCurrency(nextWorkspaceCurrency);
 
+        if (!offerResponse) {
+          const preselectedCandidateId = searchParams.get("candidateId");
+          const preselected = preselectedCandidateId
+            ? metaResponse.candidates.find((entry) => entry.id === preselectedCandidateId)
+            : null;
+          if (preselected?.existingOfferId) {
+            toast.info("This candidate already has an offer. Opening it for edit.");
+            navigate(`/offers/${preselected.existingOfferId}/edit`, { replace: true });
+            return;
+          }
+        }
+
         if (offerResponse) {
           setOffer(offerResponse);
           setForm(toFormValues(offerResponse));
@@ -108,8 +202,11 @@ export default function CreateOfferPage() {
   }, [offerId, searchParams]);
 
   const candidateOptions = useMemo(
-    () => meta.candidates.filter((candidate) => candidate.job),
-    [meta.candidates]
+    () =>
+      meta.candidates.filter(
+        (candidate) => candidate.job && (offerId ? true : !candidate.existingOfferId)
+      ),
+    [meta.candidates, offerId]
   );
 
   const selectedCandidate = useMemo(
@@ -118,7 +215,14 @@ export default function CreateOfferPage() {
   );
 
   const handleCandidateSelect = (candidateId: string) => {
-    const candidate = candidateOptions.find((entry) => entry.id === candidateId) || null;
+    const matched = meta.candidates.find((entry) => entry.id === candidateId) || null;
+    if (!offerId && matched?.existingOfferId) {
+      toast.info("This candidate already has an offer. Opening it for edit.");
+      navigate(`/offers/${matched.existingOfferId}/edit`);
+      return;
+    }
+
+    const candidate = candidateOptions.find((entry) => entry.id === candidateId) || matched;
     setForm((current) => ({
       ...current,
       candidateId,
@@ -143,16 +247,31 @@ export default function CreateOfferPage() {
       if (offerId) {
         await offersApi.update(offerId, form);
         toast.success(intent === "draft" ? "Draft saved" : "Offer updated");
-        navigate(intent === "draft" ? `/offers/${offerId}` : "/offers");
+        if (intent === "finalize") {
+          navigate("/offers");
+        }
         return;
       }
 
       const created = await offersApi.create(form, intent);
       toast.success(intent === "draft" ? "Draft saved" : "Offer created");
-      navigate(intent === "draft" ? `/offers/${created.id}` : `/offers/${created.id}`);
+      if (intent === "draft") {
+        navigate(`/offers/${created.id}/edit`, { replace: true });
+        return;
+      }
+
+      navigate(`/offers/view/${created.id}`);
     } catch (saveError) {
+      const conflict = saveError as { response?: { data?: { message?: string; existingOfferId?: string } } };
+      const existingOfferId = conflict.response?.data?.existingOfferId;
+      if (existingOfferId) {
+        toast.info(conflict.response?.data?.message || "This candidate already has an offer. Opening it for edit.");
+        navigate(`/offers/${existingOfferId}/edit`, { replace: true });
+        return;
+      }
+
       const message =
-        (saveError as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        conflict.response?.data?.message ||
         (saveError instanceof Error ? saveError.message : "Unable to save offer");
       toast.error(message);
     } finally {
@@ -195,14 +314,10 @@ export default function CreateOfferPage() {
           </CardContent>
         </Card>
       ) : (
-        <div
-          className={
-            showCandidateContext ? "grid gap-6 xl:grid-cols-[1.1fr_0.9fr]" : "grid max-w-none gap-6"
-          }
-        >
-          <Card
-            className={`rounded-[28px] border border-border/80 shadow-sm ${showCandidateContext ? "" : "w-full"}`}
-          >
+        <div className="grid max-w-none gap-6">
+          <OfferCandidateContextBar candidate={selectedCandidate} />
+
+          <Card className="rounded-[28px] border border-border/80 shadow-sm">
             <CardHeader>
               <CardTitle>Offer terms</CardTitle>
             </CardHeader>
@@ -309,36 +424,7 @@ export default function CreateOfferPage() {
             </CardContent>
           </Card>
 
-          <Card
-            className={`rounded-[28px] border border-border/80 shadow-sm ${showCandidateContext ? "" : "hidden"}`}
-            aria-hidden={!showCandidateContext}
-          >
-            <CardHeader>
-              <CardTitle>Candidate context</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="rounded-[22px] border border-border/80 p-4">
-                <p className="text-sm text-muted-foreground">Candidate</p>
-                <p className="mt-1 font-medium">{selectedCandidate?.name || "Select a candidate"}</p>
-                <p className="mt-2 text-sm text-muted-foreground">Stage</p>
-                <p className="mt-1 font-medium">{selectedCandidate?.stage || "Not set"}</p>
-              </div>
-              <div className="rounded-[22px] border border-border/80 p-4">
-                <p className="text-sm text-muted-foreground">Job</p>
-                <p className="mt-1 font-medium">{selectedCandidate?.job?.title || "No linked job"}</p>
-                <p className="mt-2 text-sm text-muted-foreground">Department</p>
-                <p className="mt-1 font-medium">{selectedCandidate?.job?.department || "Not set"}</p>
-              </div>
-              <div className="rounded-[22px] border border-border/80 p-4">
-                <p className="text-sm text-muted-foreground">Recruiter</p>
-                <p className="mt-1 font-medium">{selectedCandidate?.recruiterAssigned?.name || "Unassigned"}</p>
-                <p className="mt-2 text-sm text-muted-foreground">Email</p>
-                <p className="mt-1 font-medium break-all">{selectedCandidate?.email || "Not available"}</p>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="rounded-[28px] border border-border/80 shadow-sm xl:col-span-2">
+          <Card className="rounded-[28px] border border-border/80 shadow-sm">
             <CardHeader>
               <CardTitle>Offer letter</CardTitle>
             </CardHeader>
@@ -347,7 +433,7 @@ export default function CreateOfferPage() {
                 value={form.letterHtml}
                 onChange={(event) => setForm((current) => ({ ...current, letterHtml: event.target.value }))}
                 className="rounded-2xl min-h-[360px] font-mono text-sm"
-                placeholder="<p>Dear candidate...</p>"
+                placeholder="Dear candidate, we are pleased to extend an offer..."
               />
               <div className="flex flex-wrap justify-end gap-2">
                 <Button variant="ghost" className="rounded-2xl" disabled={Boolean(working)} onClick={() => navigate("/offers")}>

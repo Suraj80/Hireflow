@@ -1,14 +1,21 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Copy, Download, Eye, FileText, MailCheck, Pencil, Plus, Trash2 } from "lucide-react";
+import { Copy, Download, Ellipsis, Eye, FileText, MailCheck, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
+import { ListResultsLoading } from "@/components/ListResultsLoading";
 import {
   Table,
   TableBody,
@@ -27,15 +34,6 @@ const defaultMeta: OfferMetaResponse = {
   statuses: ["Draft", "Sent", "Accepted", "Declined", "Withdrawn", "Expired"],
 };
 
-function LoadingState() {
-  return (
-    <div className="space-y-4">
-      <Skeleton className="h-20 rounded-[28px]" />
-      <Skeleton className="h-[520px] rounded-[28px]" />
-    </div>
-  );
-}
-
 export default function OffersPage() {
   const navigate = useNavigate();
   const [items, setItems] = useState<Offer[]>([]);
@@ -45,6 +43,7 @@ export default function OffersPage() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [searchInput, setSearchInput] = useState("");
   const debouncedSearch = useDebouncedValue(searchInput, 1500);
+  const listLoading = loading;
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState({ page: 1, limit: 10 as 10 | 25 | 50 | 100, total: 0, totalPages: 1 });
   const [working, setWorking] = useState(false);
@@ -155,10 +154,6 @@ export default function OffersPage() {
     }
   };
 
-  if (loading) {
-    return <LoadingState />;
-  }
-
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -197,7 +192,7 @@ export default function OffersPage() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All statuses</SelectItem>
+              <SelectItem value="all">All status</SelectItem>
               {meta.statuses.map((status) => (
                 <SelectItem key={status} value={status}>
                   {status}
@@ -208,7 +203,9 @@ export default function OffersPage() {
         </CardContent>
       </Card>
 
-      {error ? (
+      {listLoading ? (
+        <ListResultsLoading message="Loading offers…" />
+      ) : error ? (
         <Alert variant="destructive" className="rounded-[28px]">
           <AlertTitle>Unable to load offers</AlertTitle>
           <AlertDescription>{error}</AlertDescription>
@@ -265,7 +262,7 @@ export default function OffersPage() {
                     <TableCell>{formatOfferDate(offer.expiresAt)}</TableCell>
                     <TableCell>v{offer.version}</TableCell>
                     <TableCell>
-                      <div className="flex justify-end gap-2">
+                      <div className="flex items-center justify-end gap-1">
                         <Button
                           variant="outline"
                           size="icon"
@@ -275,16 +272,16 @@ export default function OffersPage() {
                         >
                           <Eye className="h-4 w-4" />
                         </Button>
-                        <Button variant="outline" size="icon" className="h-9 w-9 rounded-2xl" onClick={() => navigate(`/offers/${offer.id}/edit`)} aria-label={`Edit offer for ${offer.candidate?.name || "candidate"}`}>
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          className="h-9 w-9 rounded-2xl"
+                          onClick={() => navigate(`/offers/${offer.id}/edit`)}
+                          aria-label={`Edit offer for ${offer.candidate?.name || "candidate"}`}
+                        >
                           <Pencil className="h-4 w-4" />
                         </Button>
-                        <Button variant="outline" size="icon" className="h-9 w-9 rounded-2xl" onClick={() => void handleDownloadPdf(offer)} aria-label={`Download PDF for ${offer.candidate?.name || "candidate"}`}>
-                          <Download className="h-4 w-4" />
-                        </Button>
-                        <Button variant="outline" size="icon" className="h-9 w-9 rounded-2xl" onClick={() => void handleCopyLink(offer)} aria-label={`Copy offer link for ${offer.candidate?.name || "candidate"}`}>
-                          <Copy className="h-4 w-4" />
-                        </Button>
-                        {offer.status === "Draft" && (
+                        {offer.status === "Draft" ? (
                           <Button
                             variant="outline"
                             size="icon"
@@ -295,17 +292,38 @@ export default function OffersPage() {
                           >
                             <MailCheck className="h-4 w-4" />
                           </Button>
-                        )}
-                        <Button
-                          variant="outline"
-                          size="icon"
-                          className="h-9 w-9 rounded-2xl text-destructive hover:text-destructive"
-                          disabled={working}
-                          onClick={() => void handleDelete(offer)}
-                          aria-label={`Delete offer for ${offer.candidate?.name || "candidate"}`}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                        ) : null}
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              variant="outline"
+                              size="icon"
+                              className="h-9 w-9 rounded-2xl"
+                              aria-label={`More actions for ${offer.candidate?.name || "candidate"}`}
+                            >
+                              <Ellipsis className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-48 rounded-2xl">
+                            <DropdownMenuItem className="rounded-xl" onClick={() => void handleDownloadPdf(offer)}>
+                              <Download className="mr-2 h-4 w-4" />
+                              Download PDF
+                            </DropdownMenuItem>
+                            <DropdownMenuItem className="rounded-xl" onClick={() => void handleCopyLink(offer)}>
+                              <Copy className="mr-2 h-4 w-4" />
+                              Copy link
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              className="rounded-xl text-destructive focus:text-destructive"
+                              disabled={working}
+                              onClick={() => void handleDelete(offer)}
+                            >
+                              <Trash2 className="mr-2 h-4 w-4" />
+                              Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </div>
                     </TableCell>
                   </TableRow>
@@ -316,7 +334,7 @@ export default function OffersPage() {
         </Card>
       )}
 
-      {items.length > 0 && (
+      {!listLoading && items.length > 0 && (
         <div className="flex flex-col gap-3 rounded-[28px] border border-border/80 bg-card p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-muted-foreground">
             Page {pagination.page} of {pagination.totalPages} | {pagination.total} total offers

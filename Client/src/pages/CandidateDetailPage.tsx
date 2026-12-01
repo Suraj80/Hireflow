@@ -63,6 +63,7 @@ import { candidatesApi } from "@/features/candidates/api";
 import { defaultCandidateMeta, useCandidatesStore } from "@/features/candidates/store";
 import { Candidate, CandidateInterviewMode, CandidateInterviewStatus, CandidateStage } from "@/features/candidates/types";
 import { TagSelector } from "@/features/jobs/components/TagSelector";
+import { offersApi } from "@/features/offers/api";
 
 function DetailLoadingState() {
   return (
@@ -105,6 +106,7 @@ export default function CandidateDetailPage() {
   const [interviewers, setInterviewers] = useState<string[]>([]);
   const [interviewFeedback, setInterviewFeedback] = useState("");
   const [working, setWorking] = useState(false);
+  const [candidateOfferId, setCandidateOfferId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!safeMeta.recruiters.length) {
@@ -119,6 +121,31 @@ export default function CandidateDetailPage() {
 
     void fetchCandidateById(candidateId);
   }, [candidateId, fetchCandidateById]);
+
+  useEffect(() => {
+    if (!candidateId) {
+      setCandidateOfferId(null);
+      return;
+    }
+
+    let cancelled = false;
+    void offersApi
+      .list({ page: 1, limit: 1, status: "all", search: "", candidateId })
+      .then((response) => {
+        if (!cancelled) {
+          setCandidateOfferId(response.items[0]?.id ?? null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setCandidateOfferId(null);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [candidateId]);
 
   useEffect(() => {
     if (!candidateId || !detail || detail.id !== candidateId) {
@@ -368,12 +395,18 @@ export default function CandidateDetailPage() {
                         variant="outline"
                         size="icon"
                         className="h-10 w-10 rounded-2xl"
-                        onClick={() => navigate(`/offers/new?candidateId=${candidate.id}`)}
+                        onClick={() =>
+                          navigate(
+                            candidateOfferId
+                              ? `/offers/${candidateOfferId}/edit`
+                              : `/offers/new?candidateId=${candidate.id}`
+                          )
+                        }
                       >
                         <FileText className="h-4 w-4" />
                       </Button>
                     </TooltipTrigger>
-                    <TooltipContent>Create offer</TooltipContent>
+                    <TooltipContent>{candidateOfferId ? "Edit offer" : "Create offer"}</TooltipContent>
                   </Tooltip>
                 ) : null}
                 {candidate.permissions.canAssignRecruiter ||
