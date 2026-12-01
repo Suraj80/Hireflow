@@ -29,35 +29,6 @@ test("getEmailConfig reads Brevo env values", () => {
   assert.equal(config.sandboxMode, true);
 });
 
-test("buildEmailIntegrationStatus marks Brevo ready only when api key and sender exist", () => {
-  const notReady = emailService.buildEmailIntegrationStatus({
-    apiKey: "",
-    senderEmail: "",
-    senderName: "HireFlow",
-    replyToEmail: "",
-    sandboxMode: false,
-  });
-
-  assert.equal(notReady.provider, "brevo");
-  assert.equal(notReady.configured, false);
-  assert.equal(notReady.ready, false);
-  assert.equal(notReady.hasApiKey, false);
-
-  const ready = emailService.buildEmailIntegrationStatus({
-    apiKey: "key",
-    senderEmail: "sender@example.com",
-    senderName: "HireFlow",
-    replyToEmail: "reply@example.com",
-    sandboxMode: true,
-  });
-
-  assert.equal(ready.configured, true);
-  assert.equal(ready.ready, true);
-  assert.equal(ready.sandboxMode, true);
-  assert.equal(ready.senderEmail, "sender@example.com");
-  assert.equal(ready.replyToEmail, "reply@example.com");
-});
-
 test("sendTransactionalEmail skips cleanly when Brevo is not configured", async () => {
   delete process.env.BREVO_API_KEY;
   delete process.env.BREVO_SENDER_EMAIL;

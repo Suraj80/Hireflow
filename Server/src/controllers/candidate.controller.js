@@ -35,11 +35,7 @@ const {
   getResumeScoringValidationError,
   queueCandidateResumeScoring,
 } = require("../services/resumeScoring.service");
-const {
-  getHiringPreferences,
-  getResumeUploadPolicy,
-  validateResumeUpload,
-} = require("../services/workspace-settings.service");
+const { getResumeUploadPolicy, validateResumeUpload } = require("../services/workspace-settings.service");
 const { buildValidationError } = require("../utils/api-response");
 const { normalizeMultipartBody } = require("../utils/multipart");
 const { getMergedDepartments } = require("./department.controller");
@@ -687,13 +683,9 @@ const createCandidate = async (req, res) => {
   }
 
   try {
-    const hiringPreferences = await getHiringPreferences();
     const payload = {
       ...parsedBody.data,
-      source:
-        parsedBody.data.source && parsedBody.data.source.length
-          ? parsedBody.data.source
-          : hiringPreferences.defaultCandidateSource || "manual",
+      source: parsedBody.data.source && parsedBody.data.source.length ? parsedBody.data.source : "manual",
     };
     const job = await Job.findById(payload.jobId);
 
@@ -801,7 +793,7 @@ const createCandidate = async (req, res) => {
         includeNotes: true,
         viewerUser: req.user,
       }),
-      duplicateWarning: duplicate && hiringPreferences.duplicateApplicationWarning
+      duplicateWarning: duplicate
         ? {
             candidateId: duplicate._id,
             name: duplicate.name,

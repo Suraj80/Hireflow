@@ -21,32 +21,7 @@ const DEFAULT_WORKSPACE_SETTINGS = {
     stageChanges: true,
     dailyDigest: false,
   },
-  hiringPreferences: {
-    defaultCandidateSource: "manual",
-    defaultJobStatus: "draft",
-    resumeFileSizeLimitMb: 5,
-    allowedResumeFormats: ["PDF", "DOCX"],
-    duplicateApplicationWarning: true,
-  },
-  security: {
-    sessionTimeoutMinutes: 15,
-    refreshTokenDurationDays: 7,
-    passwordMinLength: 6,
-    requireStrongPasswords: false,
-    twoFactorRequired: false,
-    loginActivityVisible: false,
-  },
   integrations: {
-    resumeStorage: {
-      provider: "local",
-      s3Bucket: "",
-      s3Region: "",
-      s3BasePath: "resumes/",
-    },
-    aiScoring: {
-      provider: "openai",
-      model: "gpt-4.1-mini",
-    },
     calendar: {
       provider: "none",
       enabled: false,
@@ -61,8 +36,10 @@ const resumeFormatMimeTypes = {
 };
 
 const supportedResumeFormats = ["PDF", "DOCX"];
+const DEFAULT_RESUME_FILE_SIZE_MB = 5;
+const DEFAULT_ALLOWED_RESUME_FORMATS = ["PDF", "DOCX"];
 
-const strongPasswordPattern = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d]).+$/;
+const PASSWORD_MIN_LENGTH = 6;
 
 const sanitizeResumeFormats = (formats) => {
   const filtered = Array.from(new Set((formats || []).filter((format) => supportedResumeFormats.includes(format))));
@@ -92,32 +69,7 @@ const normalizeWorkspaceSettingsResponse = (settings) => ({
     stageChanges: settings.notifications?.stageChanges ?? true,
     dailyDigest: settings.notifications?.dailyDigest ?? false,
   },
-  hiringPreferences: {
-    defaultCandidateSource: settings.hiringPreferences?.defaultCandidateSource || "manual",
-    defaultJobStatus: settings.hiringPreferences?.defaultJobStatus || "draft",
-    resumeFileSizeLimitMb: settings.hiringPreferences?.resumeFileSizeLimitMb ?? 5,
-    allowedResumeFormats: sanitizeResumeFormats(settings.hiringPreferences?.allowedResumeFormats),
-    duplicateApplicationWarning: settings.hiringPreferences?.duplicateApplicationWarning ?? true,
-  },
-  security: {
-    sessionTimeoutMinutes: settings.security?.sessionTimeoutMinutes ?? 15,
-    refreshTokenDurationDays: settings.security?.refreshTokenDurationDays ?? 7,
-    passwordMinLength: settings.security?.passwordMinLength ?? 6,
-    requireStrongPasswords: settings.security?.requireStrongPasswords ?? false,
-    twoFactorRequired: settings.security?.twoFactorRequired ?? false,
-    loginActivityVisible: settings.security?.loginActivityVisible ?? false,
-  },
   integrations: {
-    resumeStorage: {
-      provider: settings.integrations?.resumeStorage?.provider || "local",
-      s3Bucket: settings.integrations?.resumeStorage?.s3Bucket || "",
-      s3Region: settings.integrations?.resumeStorage?.s3Region || "",
-      s3BasePath: settings.integrations?.resumeStorage?.s3BasePath || "resumes/",
-    },
-    aiScoring: {
-      provider: settings.integrations?.aiScoring?.provider || "openai",
-      model: settings.integrations?.aiScoring?.model || "gpt-4.1-mini",
-    },
     calendar: {
       provider: settings.integrations?.calendar?.provider || "none",
       enabled: settings.integrations?.calendar?.enabled ?? false,
@@ -139,51 +91,25 @@ const ensureWorkspaceSettings = async () => {
 
 const getWorkspaceSettings = async () => normalizeWorkspaceSettingsResponse(await ensureWorkspaceSettings());
 
-const getSecuritySettings = async () => (await getWorkspaceSettings()).security;
-
-const getHiringPreferences = async () => (await getWorkspaceSettings()).hiringPreferences;
-
-const buildPasswordPolicyMessage = (securitySettings) => {
-  const minLength = securitySettings?.passwordMinLength ?? 6;
-  const requireStrongPasswords = securitySettings?.requireStrongPasswords ?? false;
-
-  if (requireStrongPasswords) {
-    return `Password must be at least ${minLength} characters and include uppercase, lowercase, number, and special character`;
-  }
-
-  return `Password must be at least ${minLength} characters`;
-};
-
-const validatePasswordAgainstPolicy = (password, securitySettings) => {
+const validatePasswordAgainstPolicy = (password) => {
   const normalizedPassword = String(password || "");
-  const minLength = securitySettings?.passwordMinLength ?? 6;
-  const requireStrongPasswords = securitySettings?.requireStrongPasswords ?? false;
 
-  if (!normalizedPassword || normalizedPassword.length < minLength) {
-    return buildPasswordPolicyMessage(securitySettings);
-  }
-
-  if (requireStrongPasswords && !strongPasswordPattern.test(normalizedPassword)) {
-    return buildPasswordPolicyMessage(securitySettings);
+  if (!normalizedPassword || normalizedPassword.length < PASSWORD_MIN_LENGTH) {
+    return `Password must be at least ${PASSWORD_MIN_LENGTH} characters`;
   }
 
   return null;
 };
 
 const getResumeUploadPolicy = async () => {
-  const hiringPreferences = await getHiringPreferences();
-  const allowedFormats = hiringPreferences.allowedResumeFormats?.length
-    ? sanitizeResumeFormats(hiringPreferences.allowedResumeFormats)
-    : DEFAULT_WORKSPACE_SETTINGS.hiringPreferences.allowedResumeFormats;
-  const allowedMimeTypes = allowedFormats
-    .map((format) => resumeFormatMimeTypes[format])
-    .filter(Boolean);
+  const allowedFormats = sanitizeResumeFormats(DEFAULT_ALLOWED_RESUME_FORMATS);
+  const allowedMimeTypes = allowedFormats.map((format) => resumeFormatMimeTypes[format]).filter(Boolean);
 
   return {
     allowedFormats,
     allowedMimeTypes,
-    maxSizeMb: hiringPreferences.resumeFileSizeLimitMb ?? 5,
-    maxSizeBytes: (hiringPreferences.resumeFileSizeLimitMb ?? 5) * 1024 * 1024,
+    maxSizeMb: DEFAULT_RESUME_FILE_SIZE_MB,
+    maxSizeBytes: DEFAULT_RESUME_FILE_SIZE_MB * 1024 * 1024,
   };
 };
 
@@ -203,73 +129,6 @@ const validateResumeUpload = (file, policy) => {
   return null;
 };
 
-const buildResumeStorageStatus = (settings) => {
-  const provider = settings.integrations.resumeStorage.provider;
-
-  if (provider === "local") {
-    return {
-      provider,
-      configured: true,
-      ready: true,
-      mode: "active",
-      message: "Resumes are stored on the local server uploads directory.",
-      s3Bucket: "",
-      s3Region: "",
-      s3BasePath: settings.integrations.resumeStorage.s3BasePath,
-    };
-  }
-
-  const hasBucket = Boolean(settings.integrations.resumeStorage.s3Bucket);
-  const hasRegion = Boolean(settings.integrations.resumeStorage.s3Region);
-  const hasCredentials = Boolean(process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY);
-  const configured = hasBucket && hasRegion;
-  const ready = configured && hasCredentials;
-
-  return {
-    provider,
-    configured,
-    ready,
-    mode: ready ? "active" : configured ? "needs-credentials" : "needs-config",
-    message: ready
-      ? "S3 bucket and AWS credentials are available."
-      : configured
-        ? "S3 is selected, but AWS credentials are missing on the server."
-        : "Add the S3 bucket and region before switching resume storage.",
-    s3Bucket: settings.integrations.resumeStorage.s3Bucket,
-    s3Region: settings.integrations.resumeStorage.s3Region,
-    s3BasePath: settings.integrations.resumeStorage.s3BasePath,
-  };
-};
-
-const buildAiScoringStatus = (settings) => {
-  const provider = settings.integrations.aiScoring.provider;
-
-  if (provider === "disabled") {
-    return {
-      provider,
-      configured: true,
-      ready: false,
-      mode: "disabled",
-      model: "",
-      message: "AI resume scoring is disabled for this workspace.",
-    };
-  }
-
-  const model = settings.integrations.aiScoring.model || "gpt-4.1-mini";
-  const hasApiKey = Boolean(process.env.OPENAI_API_KEY);
-
-  return {
-    provider,
-    configured: Boolean(model),
-    ready: hasApiKey,
-    mode: hasApiKey ? "active" : "needs-credentials",
-    model,
-    message: hasApiKey
-      ? `OpenAI scoring is ready with ${model}.`
-      : "Add OPENAI_API_KEY on the server to enable AI resume scoring.",
-  };
-};
-
 const buildCalendarStatus = (settings) => {
   return buildCalendarIntegrationStatus(settings.integrations.calendar);
 };
@@ -278,8 +137,6 @@ const buildIntegrationStatuses = async () => {
   const settings = await getWorkspaceSettings();
 
   return {
-    resumeStorage: buildResumeStorageStatus(settings),
-    aiScoring: buildAiScoringStatus(settings),
     calendar: buildCalendarStatus(settings),
   };
 };
@@ -287,11 +144,8 @@ const buildIntegrationStatuses = async () => {
 module.exports = {
   DEFAULT_WORKSPACE_SETTINGS,
   buildIntegrationStatuses,
-  buildPasswordPolicyMessage,
   ensureWorkspaceSettings,
-  getHiringPreferences,
   getResumeUploadPolicy,
-  getSecuritySettings,
   getWorkspaceSettings,
   normalizeWorkspaceSettingsResponse,
   validatePasswordAgainstPolicy,

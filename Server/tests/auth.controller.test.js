@@ -57,10 +57,6 @@ test("adminLogin signs in an active admin without frontend credentials", async (
     },
     "../services/audit.service": { createAuditLog },
     "../services/workspace-settings.service": {
-      getSecuritySettings: createSpy(async () => ({
-        passwordMinLength: 6,
-        requireStrongPasswords: false,
-      })),
       validatePasswordAgainstPolicy: createSpy(() => null),
     },
   });
@@ -127,10 +123,6 @@ test("updateMe allows the signed-in user to update their email", async () => {
     },
     "../services/audit.service": { createAuditLog },
     "../services/workspace-settings.service": {
-      getSecuritySettings: createSpy(async () => ({
-        passwordMinLength: 6,
-        requireStrongPasswords: false,
-      })),
       validatePasswordAgainstPolicy: createSpy(() => null),
     },
   });
@@ -195,10 +187,6 @@ test("updateMe rejects duplicate emails", async () => {
     },
     "../services/audit.service": { createAuditLog: createSpy(async () => undefined) },
     "../services/workspace-settings.service": {
-      getSecuritySettings: createSpy(async () => ({
-        passwordMinLength: 6,
-        requireStrongPasswords: false,
-      })),
       validatePasswordAgainstPolicy: createSpy(() => null),
     },
   });
@@ -262,10 +250,6 @@ test("updateMe rejects a wrong current password when changing password", async (
     },
     "../services/audit.service": { createAuditLog: createSpy(async () => undefined) },
     "../services/workspace-settings.service": {
-      getSecuritySettings: createSpy(async () => ({
-        passwordMinLength: 6,
-        requireStrongPasswords: false,
-      })),
       validatePasswordAgainstPolicy: createSpy(() => null),
     },
   });

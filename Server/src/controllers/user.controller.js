@@ -2,10 +2,7 @@ const User = require("../models/User");
 const RefreshToken = require("../models/RefreshToken");
 const { sanitizeUser } = require("../utils/auth");
 const { createAuditLog } = require("../services/audit.service");
-const {
-  getSecuritySettings,
-  validatePasswordAgainstPolicy,
-} = require("../services/workspace-settings.service");
+const { validatePasswordAgainstPolicy } = require("../services/workspace-settings.service");
 const { buildValidationError } = require("../utils/api-response");
 
 const ALLOWED_ROLES = ["admin", "recruiter", "viewer"];
@@ -84,8 +81,6 @@ const createUser = async (req, res) => {
         : typeof req.body.isActive === "undefined"
           ? true
           : null;
-    const securitySettings = await getSecuritySettings();
-
     if (!name) {
       return res.status(400).json(buildValidationError("Name is required", "name"));
     }
@@ -94,7 +89,7 @@ const createUser = async (req, res) => {
       return res.status(400).json(buildValidationError("Email is required", "email"));
     }
 
-    const passwordPolicyError = validatePasswordAgainstPolicy(password, securitySettings);
+    const passwordPolicyError = validatePasswordAgainstPolicy(password);
     if (passwordPolicyError) {
       return res.status(400).json(buildValidationError(passwordPolicyError, "password"));
     }
@@ -266,9 +261,7 @@ const updatePassword = async (req, res) => {
   try {
     const { id } = req.params;
     const password = String(req.body.password || "");
-    const securitySettings = await getSecuritySettings();
-
-    const passwordPolicyError = validatePasswordAgainstPolicy(password, securitySettings);
+    const passwordPolicyError = validatePasswordAgainstPolicy(password);
     if (passwordPolicyError) {
       return res.status(400).json(buildValidationError(passwordPolicyError, "password"));
     }

@@ -4,7 +4,16 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NotificationItem } from "@/features/notifications/types";
 import { cn } from "@/lib/utils";
-import { Bell, Calendar, CheckCircle2, CircleDollarSign, Clock3, UserPlus, X } from "lucide-react";
+import {
+  Bell,
+  Calendar,
+  CheckCircle2,
+  CircleDollarSign,
+  Clock3,
+  RefreshCw,
+  UserPlus,
+  X,
+} from "lucide-react";
 
 const getNotificationIcon = (type: string) => {
   if (type.includes("application")) {
@@ -88,7 +97,17 @@ export function NotificationsPanel({
           {unreadCount > 0 ? <Badge variant="secondary">{unreadCount} new</Badge> : null}
         </div>
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon" className="h-6 w-6" onClick={onClose}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-6 w-6"
+            disabled={loading}
+            aria-label="Refresh notifications"
+            onClick={onRefresh}
+          >
+            <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} />
+          </Button>
+          <Button variant="ghost" size="icon" className="h-6 w-6" aria-label="Close notifications" onClick={onClose}>
             <X className="h-3.5 w-3.5" />
           </Button>
         </div>
@@ -136,11 +155,13 @@ export function NotificationsPanel({
             );
           })}
       </div>
-      <div className="grid grid-cols-2 gap-2 p-2 border-t border-border">
-        <Button variant="ghost" className="text-xs h-8" onClick={onRefresh}>
-          Refresh inbox
-        </Button>
-        <Button variant="ghost" className="text-xs h-8" onClick={onMarkAllRead} disabled={unreadCount === 0}>
+      <div className="p-2 border-t border-border">
+        <Button
+          variant="ghost"
+          className="text-xs h-8 w-full"
+          onClick={onMarkAllRead}
+          disabled={unreadCount === 0}
+        >
           Mark all read
         </Button>
       </div>

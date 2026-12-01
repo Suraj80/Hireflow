@@ -52,10 +52,6 @@ test("createUser creates an inactive user when isActive is false", async () => {
     },
     "../services/audit.service": { createAuditLog },
     "../services/workspace-settings.service": {
-      getSecuritySettings: createSpy(async () => ({
-        passwordMinLength: 6,
-        requireStrongPasswords: false,
-      })),
       validatePasswordAgainstPolicy: createSpy(() => null),
     },
   });
@@ -103,10 +99,6 @@ test("createUser rejects passwords that fail the shared workspace password polic
     },
     "../services/audit.service": { createAuditLog: createSpy(async () => undefined) },
     "../services/workspace-settings.service": {
-      getSecuritySettings: createSpy(async () => ({
-        passwordMinLength: 10,
-        requireStrongPasswords: false,
-      })),
       validatePasswordAgainstPolicy,
     },
   });

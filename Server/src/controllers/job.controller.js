@@ -9,7 +9,7 @@ const {
   isApplicantLimitReached,
   listApplicantsCount,
 } = require("../services/job-applicants.service");
-const { getHiringPreferences, getWorkspaceSettings } = require("../services/workspace-settings.service");
+const { getWorkspaceSettings } = require("../services/workspace-settings.service");
 const {
   jobCreateSchema,
   jobsQuerySchema,
@@ -293,14 +293,10 @@ const createJob = async (req, res) => {
   }
 
   try {
-    const hiringPreferences = await getHiringPreferences();
     const payload = {
       ...parsedBody.data,
       remote: parsedBody.data.workMode === "remote",
-      status:
-        typeof req.body.status === "undefined"
-          ? hiringPreferences.defaultJobStatus || "draft"
-          : parsedBody.data.status,
+      status: typeof req.body.status === "undefined" ? "draft" : parsedBody.data.status,
     };
     const [departmentAllowed, hiringManagerRecord] = await Promise.all([
       isDepartmentAllowed(payload.department),

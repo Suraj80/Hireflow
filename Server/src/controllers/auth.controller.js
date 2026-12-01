@@ -12,24 +12,21 @@ const {
   verifyRefreshToken,
 } = require("../utils/auth");
 const { createAuditLog } = require("../services/audit.service");
-const {
-  getSecuritySettings,
-  validatePasswordAgainstPolicy,
-} = require("../services/workspace-settings.service");
+const { validatePasswordAgainstPolicy } = require("../services/workspace-settings.service");
 
-const issueSession = async (res, user, securitySettings, rotatedFrom = null) => {
+const issueSession = async (res, user, rotatedFrom = null) => {
   const tokenId = generateTokenId();
-  const accessToken = signAccessToken(user, securitySettings);
-  const refreshToken = signRefreshToken(user, tokenId, securitySettings);
+  const accessToken = signAccessToken(user);
+  const refreshToken = signRefreshToken(user, tokenId);
 
   await RefreshToken.create({
     userId: user._id,
     tokenHash: hashToken(refreshToken),
-    expiresAt: getRefreshTokenExpiryDate(securitySettings),
+    expiresAt: getRefreshTokenExpiryDate(),
     rotatedFrom,
   });
 
-  res.cookie(REFRESH_TOKEN_COOKIE_NAME, refreshToken, getRefreshCookieOptions(securitySettings));
+  res.cookie(REFRESH_TOKEN_COOKIE_NAME, refreshToken, getRefreshCookieOptions());
 
   return accessToken;
 };
@@ -50,14 +47,14 @@ const getDemoUserCredentials = (role) => {
   };
 };
 
-const ensureDemoUser = async (role, securitySettings) => {
+const ensureDemoUser = async (role) => {
   const existingUser = await User.findOne({ role, isActive: { $ne: false } }).sort({ createdAt: 1 });
   if (existingUser) {
     return existingUser;
   }
 
   const credentials = getDemoUserCredentials(role);
-  const passwordPolicyError = validatePasswordAgainstPolicy(credentials.password, securitySettings);
+  const passwordPolicyError = validatePasswordAgainstPolicy(credentials.password);
   if (passwordPolicyError) {
     throw new Error(passwordPolicyError);
   }
@@ -73,11 +70,11 @@ const ensureDemoUser = async (role, securitySettings) => {
   return createdUser;
 };
 
-const finalizeLogin = async (req, res, user, securitySettings, description, meta = {}) => {
+const finalizeLogin = async (req, res, user, description, meta = {}) => {
   user.lastLoginAt = new Date();
   await user.save();
 
-  const accessToken = await issueSession(res, user, securitySettings);
+  const accessToken = await issueSession(res, user);
 
   await createAuditLog({
     req,
@@ -113,13 +110,12 @@ const register = async (req, res) => {
     }
 
     const { name, email, password } = req.body;
-    const securitySettings = await getSecuritySettings();
 
     if (!name || !email || !password) {
       return res.status(400).json({ message: "Name, email and password are required" });
     }
 
-    const passwordPolicyError = validatePasswordAgainstPolicy(password, securitySettings);
+    const passwordPolicyError = validatePasswordAgainstPolicy(password);
     if (passwordPolicyError) {
       return res.status(400).json({ message: passwordPolicyError });
     }
@@ -131,7 +127,7 @@ const register = async (req, res) => {
       role: "admin",
       lastLoginAt: new Date(),
     });
-    const accessToken = await issueSession(res, user, securitySettings);
+    const accessToken = await issueSession(res, user);
 
     await createAuditLog({
       req,
@@ -166,7 +162,6 @@ const register = async (req, res) => {
 const login = async (req, res) => {
   try {
     const { email, password } = req.body;
-    const securitySettings = await getSecuritySettings();
 
     if (!email || !password) {
       return res.status(400).json({ message: "Email and password are required" });
@@ -186,7 +181,7 @@ const login = async (req, res) => {
       return res.status(401).json({ message: "Invalid credentials" });
     }
 
-    return finalizeLogin(req, res, user, securitySettings, `Signed in as ${user.email}`);
+    return finalizeLogin(req, res, user, `Signed in as ${user.email}`);
   } catch (error) {
     return res.status(500).json({ message: error.message });
   }
@@ -198,10 +193,9 @@ const quickLogin = async (req, res, role, description, meta = {}) => {
       return res.status(403).json({ message: "Demo login is disabled." });
     }
 
-    const securitySettings = await getSecuritySettings();
-    const user = await ensureDemoUser(role, securitySettings);
+    const user = await ensureDemoUser(role);
 
-    return finalizeLogin(req, res, user, securitySettings, description, {
+    return finalizeLogin(req, res, user, description, {
       demoLogin: true,
       role: user.role,
       ...meta,
@@ -236,7 +230,6 @@ const demoLogin = async (req, res) => {
 const refresh = async (req, res) => {
   try {
     const token = req.cookies?.[REFRESH_TOKEN_COOKIE_NAME];
-    const securitySettings = await getSecuritySettings();
 
     if (!token) {
       return res.status(401).json({ message: "Refresh token missing" });
@@ -246,7 +239,7 @@ const refresh = async (req, res) => {
     try {
       decoded = verifyRefreshToken(token);
     } catch (error) {
-      res.clearCookie(REFRESH_TOKEN_COOKIE_NAME, getRefreshCookieOptions(securitySettings));
+      res.clearCookie(REFRESH_TOKEN_COOKIE_NAME, getRefreshCookieOptions());
       return res.status(401).json({ message: "Refresh token invalid" });
     }
 
@@ -259,25 +252,25 @@ const refresh = async (req, res) => {
     });
 
     if (!existingToken) {
-      res.clearCookie(REFRESH_TOKEN_COOKIE_NAME, getRefreshCookieOptions(securitySettings));
+      res.clearCookie(REFRESH_TOKEN_COOKIE_NAME, getRefreshCookieOptions());
       return res.status(401).json({ message: "Refresh token expired or revoked" });
     }
 
     const user = await User.findById(decoded.id);
     if (!user) {
       await RefreshToken.findByIdAndUpdate(existingToken._id, { revokedAt: new Date() });
-      res.clearCookie(REFRESH_TOKEN_COOKIE_NAME, getRefreshCookieOptions(securitySettings));
+      res.clearCookie(REFRESH_TOKEN_COOKIE_NAME, getRefreshCookieOptions());
       return res.status(401).json({ message: "User not found" });
     }
 
     if (user.isActive === false) {
       await RefreshToken.findByIdAndUpdate(existingToken._id, { revokedAt: new Date() });
-      res.clearCookie(REFRESH_TOKEN_COOKIE_NAME, getRefreshCookieOptions(securitySettings));
+      res.clearCookie(REFRESH_TOKEN_COOKIE_NAME, getRefreshCookieOptions());
       return res.status(403).json({ message: "This account has been deactivated. Contact your administrator." });
     }
 
     await RefreshToken.findByIdAndUpdate(existingToken._id, { revokedAt: new Date() });
-    const accessToken = await issueSession(res, user, securitySettings, existingToken._id);
+    const accessToken = await issueSession(res, user, existingToken._id);
 
     return res.status(200).json({ accessToken });
   } catch (error) {
@@ -288,7 +281,6 @@ const refresh = async (req, res) => {
 const logout = async (req, res) => {
   try {
     const token = req.cookies?.[REFRESH_TOKEN_COOKIE_NAME];
-    const securitySettings = await getSecuritySettings();
     const actor = req.user
       ? {
           id: req.user.id,
@@ -320,7 +312,7 @@ const logout = async (req, res) => {
       });
     }
 
-    res.clearCookie(REFRESH_TOKEN_COOKIE_NAME, getRefreshCookieOptions(securitySettings));
+    res.clearCookie(REFRESH_TOKEN_COOKIE_NAME, getRefreshCookieOptions());
     return res.status(204).send();
   } catch (error) {
     return res.status(500).json({ message: error.message });
@@ -347,7 +339,6 @@ const me = async (req, res) => {
 const updateMe = async (req, res) => {
   try {
     const user = await User.findById(req.user.id).select("+password");
-    const securitySettings = await getSecuritySettings();
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
@@ -382,7 +373,7 @@ const updateMe = async (req, res) => {
     user.email = nextEmail;
 
     if (newPassword) {
-      const passwordPolicyError = validatePasswordAgainstPolicy(newPassword, securitySettings);
+      const passwordPolicyError = validatePasswordAgainstPolicy(newPassword);
       if (passwordPolicyError) {
         return res.status(400).json({ message: passwordPolicyError });
       }

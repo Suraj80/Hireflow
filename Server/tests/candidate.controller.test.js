@@ -152,13 +152,6 @@ test("updateCandidateStage moves the candidate and triggers notification/email s
       parseResumeCandidateData: createSpy(() => null),
     },
     "../services/workspace-settings.service": {
-      getHiringPreferences: createSpy(async () => ({
-        defaultCandidateSource: "manual",
-        defaultJobStatus: "draft",
-        resumeFileSizeLimitMb: 5,
-        allowedResumeFormats: ["PDF", "DOC", "DOCX"],
-        duplicateApplicationWarning: true,
-      })),
       getResumeUploadPolicy: createSpy(async () => ({
         allowedFormats: ["PDF", "DOC", "DOCX"],
         allowedMimeTypes: [
@@ -306,15 +299,7 @@ test("checkDuplicateCandidate returns a normalized duplicate when the candidate 
     },
     "../models/Job": {},
     "../models/WorkspaceSetting": {
-      findOne: createSpy(async () => ({
-        hiringPreferences: {
-          defaultCandidateSource: "manual",
-          defaultJobStatus: "draft",
-          resumeFileSizeLimitMb: 5,
-          allowedResumeFormats: ["PDF", "DOC", "DOCX"],
-          duplicateApplicationWarning: true,
-        },
-      })),
+      findOne: createSpy(async () => null),
       create: createSpy(async () => null),
     },
     "../models/User": {},
@@ -332,13 +317,6 @@ test("checkDuplicateCandidate returns a normalized duplicate when the candidate 
       parseResumeCandidateData: createSpy(() => null),
     },
     "../services/workspace-settings.service": {
-      getHiringPreferences: createSpy(async () => ({
-        defaultCandidateSource: "manual",
-        defaultJobStatus: "draft",
-        resumeFileSizeLimitMb: 5,
-        allowedResumeFormats: ["PDF", "DOC", "DOCX"],
-        duplicateApplicationWarning: true,
-      })),
       getResumeUploadPolicy: createSpy(async () => ({
         allowedFormats: ["PDF", "DOC", "DOCX"],
         allowedMimeTypes: [
@@ -423,22 +401,7 @@ test("applyToJobPublic creates a candidate, queues AI scoring, and triggers new 
     },
     "../models/WorkspaceSetting": {
       findOne: createSpy(async () => ({
-        hiringPreferences: {
-          defaultCandidateSource: "manual",
-          defaultJobStatus: "draft",
-          resumeFileSizeLimitMb: 5,
-          allowedResumeFormats: ["PDF", "DOC", "DOCX"],
-          duplicateApplicationWarning: true,
-        },
         integrations: {
-          resumeStorage: {
-            provider: "local",
-            s3BasePath: "resumes/",
-          },
-          aiScoring: {
-            provider: "openai",
-            model: "gpt-4.1-mini",
-          },
           calendar: {
             provider: "none",
             enabled: false,

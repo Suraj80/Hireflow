@@ -32,8 +32,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { ListResultsLoading } from "@/components/ListResultsLoading";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAuth } from "@/components/AuthProvider";
 import { usersApi } from "@/features/users/api";
@@ -62,15 +62,6 @@ const roleBadgeClassName: Record<UserRole, string> = {
   recruiter: "bg-blue-500/10 text-blue-700 border-blue-500/20",
   viewer: "bg-slate-500/10 text-slate-700 border-slate-500/20",
 };
-
-function LoadingState() {
-  return (
-    <div className="space-y-4">
-      <Skeleton className="h-28 rounded-[28px]" />
-      <Skeleton className="h-[420px] rounded-[28px]" />
-    </div>
-  );
-}
 
 function EmptyState({ onInvite }: { onInvite: () => void }) {
   return (
@@ -315,7 +306,7 @@ export default function UsersPage() {
       </div>
 
       {loading ? (
-        <LoadingState />
+        <ListResultsLoading message="Loading users…" />
       ) : error ? (
         <Alert variant="destructive" className="rounded-[28px]">
           <AlertCircle className="h-4 w-4" />
