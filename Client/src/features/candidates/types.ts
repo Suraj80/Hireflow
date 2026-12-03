@@ -164,7 +164,6 @@ export type Candidate = {
   notesCount: number;
   archived: boolean;
   status: CandidateStatus;
-  statusToken: string;
   createdBy: UserSummary | null;
   updatedBy: UserSummary | null;
   createdAt: string;
@@ -245,6 +244,12 @@ export type ResumeUploadResponse = {
   kind?: "resume" | "coverLetter";
 };
 
+export type PublicApplicationEducation = {
+  degree: string;
+  college: string;
+  year: number | null;
+};
+
 export type PublicCandidateApplicationPayload = {
   firstName: string;
   lastName: string;
@@ -261,6 +266,12 @@ export type PublicCandidateApplicationPayload = {
   noticePeriod: string;
   workAuthorization: string;
   coverLetter: string;
+  skills: string[];
+  certifications: string[];
+  languages: string[];
+  education: PublicApplicationEducation[];
+  experienceYears: number | null;
+  experienceMonths: number | null;
   resume: File;
   coverLetterFile?: File | null;
 };
@@ -268,20 +279,8 @@ export type PublicCandidateApplicationPayload = {
 export type PublicCandidateApplicationResponse = {
   message: string;
   candidateId: string;
-  statusToken: string;
-  statusUrl: string;
   candidateName: string;
   jobTitle: string;
-};
-
-export type PublicCandidateStatusResponse = {
-  name: string;
-  stage: CandidateStage;
-  status: CandidateStatus;
-  createdAt: string;
-  updatedAt: string;
-  statusToken: string;
-  job: CandidateJobSummary | null;
 };
 
 export type CandidateBulkActionPayload = {

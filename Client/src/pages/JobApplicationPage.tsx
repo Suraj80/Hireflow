@@ -87,10 +87,7 @@ export default function JobApplicationPage() {
                   ))}
                 </div>
               ) : null}
-              <p className={`text-sm font-medium text-muted-foreground${tags.length > 0 ? " mt-4" : ""}`}>
-                {job.companyName}
-              </p>
-              <h1 className="mt-1 text-2xl font-bold">{job.title}</h1>
+              <h1 className={`text-2xl font-bold${tags.length > 0 ? " mt-4" : ""}`}>{job.title}</h1>
               <div className="mt-3 flex flex-wrap gap-4 text-sm text-muted-foreground">
                 <span className="flex items-center gap-1">
                   <MapPin className="h-4 w-4" /> {formatJobLocation(job)}

@@ -15,7 +15,6 @@ const {
   deleteCandidate,
   deleteCandidateNote,
   getCandidateById,
-  getCandidateStatusByToken,
   getCandidatesMeta,
   getCandidates,
   requestResumeUploadUrl,
@@ -136,7 +135,6 @@ const handleResumeUpload = async (req, res, next) => {
 router.get("/", protect, getCandidates);
 router.get("/meta", protect, getCandidatesMeta);
 router.get("/duplicate-check", protect, checkDuplicateCandidate);
-router.get("/status/:token", getCandidateStatusByToken);
 router.post(
   "/public/apply/:jobId",
   aiScoringLimiter,

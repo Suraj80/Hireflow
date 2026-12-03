@@ -40,7 +40,7 @@ type AuthContextValue = {
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 const PUBLIC_PATHS = ["/", "/login"];
-const PUBLIC_PREFIXES = ["/apply/", "/status/"];
+const PUBLIC_PREFIXES = ["/apply/"];
 
 const isPublicPath = (pathname: string) =>
   PUBLIC_PATHS.includes(pathname) || PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix));

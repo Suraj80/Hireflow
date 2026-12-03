@@ -84,10 +84,12 @@ export function JobDetailsContent({ job }: JobDetailsContentProps) {
           <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Visibility</p>
           <p className="mt-1 font-medium capitalize">{job.visibility}</p>
         </div>
-        <div>
-          <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Cover Letter</p>
-          <p className="mt-1 font-medium">{job.requireCoverLetter ? "Required" : "Optional"}</p>
-        </div>
+        {job.requireCoverLetter ? (
+          <div>
+            <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Cover Letter</p>
+            <p className="mt-1 font-medium">Required</p>
+          </div>
+        ) : null}
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[1.2fr_0.8fr]">

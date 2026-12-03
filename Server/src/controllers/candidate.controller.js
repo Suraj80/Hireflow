@@ -45,8 +45,6 @@ const {
   closeJobIfApplicantLimitReached,
 } = require("../services/job-applicants.service");
 
-const generateStatusToken = () => crypto.randomBytes(18).toString("hex");
-
 const deriveStatusFromStage = (stage, archived = false) => {
   if (archived) {
     return "Archived";
@@ -532,7 +530,6 @@ const normalizeCandidateResponse = async (
     notesCount: candidate.notesCount,
     archived: candidate.archived,
     status: candidate.status,
-    statusToken: candidate.statusToken,
     createdBy: normalizeUser(candidate.createdBy),
     updatedBy: normalizeUser(candidate.updatedBy),
     createdAt: candidate.createdAt,
@@ -706,42 +703,6 @@ const getCandidateById = async (req, res) => {
     return res
       .status(200)
       .json(await normalizeCandidateResponse(candidate, { includeNotes: true, viewerUser: req.user }));
-  } catch (error) {
-    return res.status(500).json({ message: error.message });
-  }
-};
-
-const getCandidateStatusByToken = async (req, res) => {
-  try {
-    const token = String(req.params.token || "").trim();
-
-    if (!token) {
-      return res.status(400).json({ message: "Status token is required" });
-    }
-
-    const candidate = await Candidate.findOne({ statusToken: token, archived: false })
-      .populate("jobId", "title department")
-      .select("name stage status createdAt updatedAt statusToken jobId");
-
-    if (!candidate) {
-      return res.status(404).json({ message: "Application status not found" });
-    }
-
-    return res.status(200).json({
-      name: candidate.name,
-      stage: candidate.stage,
-      status: candidate.status,
-      createdAt: candidate.createdAt,
-      updatedAt: candidate.updatedAt,
-      statusToken: candidate.statusToken,
-      job: candidate.jobId
-        ? {
-            id: candidate.jobId._id || candidate.jobId.id,
-            title: candidate.jobId.title,
-            department: candidate.jobId.department,
-          }
-        : null,
-    });
   } catch (error) {
     return res.status(500).json({ message: error.message });
   }
@@ -1755,22 +1716,23 @@ const applyToJobPublic = async (req, res) => {
       email,
       jobId: job._id,
       archived: false,
-    }).select("_id name stage statusToken");
+    }).select("_id name stage");
 
     if (duplicate) {
       unlinkUploadedFiles(uploadedFiles);
       return res.status(409).json({
         message: "An application with this email already exists for this role",
-        statusToken: duplicate.statusToken,
       });
     }
 
-    const statusToken = generateStatusToken();
     const resumeUrl = `${getPublicBaseUrl(req)}/uploads/resumes/${resumeFile.filename}`;
     const coverLetterUrl = coverLetterFile
       ? `${getPublicBaseUrl(req)}/uploads/resumes/${coverLetterFile.filename}`
       : "";
     const aiState = deriveAIStateForPayload({ resumeUrl });
+    const education = (payload.education || []).filter(
+      (entry) => entry.degree || entry.college || entry.year !== null
+    );
 
     const candidate = await Candidate.create({
       name: fullName,
@@ -1786,6 +1748,14 @@ const applyToJobPublic = async (req, res) => {
       expectedSalary: payload.expectedSalary,
       noticePeriod: payload.noticePeriod,
       workAuthorization: payload.workAuthorization,
+      skills: payload.skills || [],
+      certifications: payload.certifications || [],
+      languages: payload.languages || [],
+      education,
+      experience: {
+        years: payload.experienceYears ?? 0,
+        months: payload.experienceMonths ?? 0,
+      },
       jobId: job._id,
       department: job.department,
       source: "portal",
@@ -1810,7 +1780,6 @@ const applyToJobPublic = async (req, res) => {
           },
       stage: "Applied",
       status: "Active",
-      statusToken,
       createdBy: job.createdBy?._id || job.createdBy || null,
       updatedBy: job.createdBy?._id || job.createdBy || null,
       stageHistory: [
@@ -1868,8 +1837,6 @@ const applyToJobPublic = async (req, res) => {
     return res.status(201).json({
       message: "Application submitted successfully",
       candidateId: candidate._id,
-      statusToken,
-      statusUrl: `/status/${statusToken}`,
       candidateName: candidate.name,
       jobTitle: job.title,
     });
@@ -2003,7 +1970,6 @@ module.exports = {
   deleteCandidate,
   deleteCandidateNote,
   getCandidateById,
-  getCandidateStatusByToken,
   getCandidatesMeta,
   getCandidates,
   requestResumeUploadUrl,

@@ -13,7 +13,6 @@ import {
   DuplicateCandidateResponse,
   PublicCandidateApplicationPayload,
   PublicCandidateApplicationResponse,
-  PublicCandidateStatusResponse,
   ResumeUploadResponse,
 } from "@/features/candidates/types";
 
@@ -193,6 +192,18 @@ export const candidatesApi = {
     formData.append("noticePeriod", payload.noticePeriod);
     formData.append("workAuthorization", payload.workAuthorization);
     formData.append("coverLetter", payload.coverLetter);
+    formData.append("skills", JSON.stringify(payload.skills));
+    formData.append("certifications", JSON.stringify(payload.certifications));
+    formData.append("languages", JSON.stringify(payload.languages));
+    formData.append("education", JSON.stringify(payload.education));
+    formData.append(
+      "experienceYears",
+      payload.experienceYears === null ? "" : String(payload.experienceYears),
+    );
+    formData.append(
+      "experienceMonths",
+      payload.experienceMonths === null ? "" : String(payload.experienceMonths),
+    );
     formData.append("resume", payload.resume);
     if (payload.coverLetterFile) {
       formData.append("coverLetterFile", payload.coverLetterFile);
@@ -203,10 +214,6 @@ export const candidatesApi = {
       formData,
     );
 
-    return response.data;
-  },
-  getPublicStatus: async (token: string) => {
-    const response = await api.get<PublicCandidateStatusResponse>(`/candidates/status/${token}`);
     return response.data;
   },
 };

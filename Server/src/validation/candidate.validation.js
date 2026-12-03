@@ -27,6 +27,23 @@ const optionalNumber = z.preprocess((value) => {
   return Number.isNaN(parsed) ? value : parsed;
 }, z.number().nonnegative().nullable());
 
+const parseJsonArray = (value) => {
+  if (Array.isArray(value)) {
+    return value;
+  }
+
+  if (typeof value !== "string" || !value.trim()) {
+    return [];
+  }
+
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_error) {
+    return [];
+  }
+};
+
 const educationSchema = z.object({
   degree: z.string().trim().max(120).default(""),
   college: z.string().trim().max(120).default(""),
@@ -211,6 +228,15 @@ const candidateBulkActionSchema = z.object({
   }
 });
 
+const publicExperienceMonths = z.preprocess((value) => {
+  if (value === "" || value === null || typeof value === "undefined") {
+    return null;
+  }
+
+  const parsed = Number(value);
+  return Number.isNaN(parsed) ? value : parsed;
+}, z.number().int().min(0).max(11).nullable().optional().default(null));
+
 const publicCandidateApplicationSchema = z.object({
   firstName: z.string().trim().min(2, "First name is required").max(80),
   lastName: z.string().trim().min(1, "Last name is required").max(80),
@@ -227,6 +253,12 @@ const publicCandidateApplicationSchema = z.object({
   noticePeriod: z.string().trim().max(80).optional().default(""),
   workAuthorization: z.union([z.literal(""), z.enum(workAuthorizationOptions)]).optional().default(""),
   coverLetter: z.string().trim().max(4000).optional().default(""),
+  skills: z.preprocess(parseJsonArray, z.array(z.string().trim().min(1).max(40)).max(25).default([])),
+  certifications: z.preprocess(parseJsonArray, z.array(z.string().trim().min(1).max(60)).max(20).default([])),
+  languages: z.preprocess(parseJsonArray, z.array(z.string().trim().min(1).max(40)).max(15).default([])),
+  education: z.preprocess(parseJsonArray, z.array(educationSchema).max(10).default([])),
+  experienceYears: optionalNumber.optional().default(null),
+  experienceMonths: publicExperienceMonths,
 });
 
 const resumeUploadRequestSchema = z.object({
