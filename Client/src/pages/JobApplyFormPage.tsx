@@ -1,4 +1,4 @@
-import { ChangeEvent, useEffect, useMemo, useState } from "react";
+import { ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, CheckCircle, LoaderCircle, Plus, Trash2, Upload, Zap } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { candidatesApi } from "@/features/candidates/api";
+import { normalizePublicEducation } from "@/features/candidates/helpers";
 import { candidateWorkAuthorizationOptions } from "@/features/candidates/schema";
 import { jobsApi } from "@/features/jobs/api";
 import { PublicApplicationEducation } from "@/features/candidates/types";
@@ -112,8 +113,21 @@ export default function JobApplyFormPage() {
     candidateName: string;
     jobTitle: string;
   } | null>(null);
-  const [form, setForm] = useState<ApplyFormState>(defaultFormState);
+  const [form, setFormState] = useState<ApplyFormState>(defaultFormState);
+  const formRef = useRef(form);
   const [stepIndex, setStepIndex] = useState(0);
+
+  const setForm = useCallback((updater: React.SetStateAction<ApplyFormState>) => {
+    setFormState((current) => {
+      const next = typeof updater === "function" ? updater(current) : updater;
+      formRef.current = next;
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    formRef.current = form;
+  }, [form]);
   const requiresCoverLetter = Boolean(job?.requireCoverLetter);
   const step = APPLY_STEPS[stepIndex];
   const progressValue = ((stepIndex + 1) / APPLY_STEPS.length) * 100;
@@ -167,25 +181,25 @@ export default function JobApplyFormPage() {
 
   const parseOptionalNumber = (value: string) => (value.trim() === "" ? null : Number(value));
 
-  const validateStep = (index: number): string | null => {
+  const validateStep = (index: number, state: ApplyFormState = form): string | null => {
     if (index === 0) {
-      if (!form.firstName.trim() || !form.lastName.trim() || !form.email.trim()) {
+      if (!state.firstName.trim() || !state.lastName.trim() || !state.email.trim()) {
         return "First name, last name, and email are required.";
       }
-      if (!emailPattern.test(form.email.trim())) {
+      if (!emailPattern.test(state.email.trim())) {
         return "Enter a valid email address.";
       }
-      if (form.linkedin.trim() && !urlPattern.test(form.linkedin.trim())) {
+      if (state.linkedin.trim() && !urlPattern.test(state.linkedin.trim())) {
         return "LinkedIn URL must start with http:// or https://";
       }
-      if (form.portfolio.trim() && !urlPattern.test(form.portfolio.trim())) {
+      if (state.portfolio.trim() && !urlPattern.test(state.portfolio.trim())) {
         return "Portfolio URL must start with http:// or https://";
       }
       return null;
     }
 
     if (index === 1) {
-      const parsedSalary = parseOptionalNumber(form.expectedSalary);
+      const parsedSalary = parseOptionalNumber(state.expectedSalary);
       if (parsedSalary !== null && (Number.isNaN(parsedSalary) || parsedSalary < 0)) {
         return "Enter a valid expected salary.";
       }
@@ -193,31 +207,58 @@ export default function JobApplyFormPage() {
     }
 
     if (index === 2) {
-      const parsedExperienceYears = parseOptionalNumber(form.experienceYears);
+      const parsedExperienceYears = parseOptionalNumber(state.experienceYears);
       if (parsedExperienceYears !== null && (Number.isNaN(parsedExperienceYears) || parsedExperienceYears < 0)) {
         return "Enter valid experience years.";
       }
-      const parsedExperienceMonths = parseOptionalNumber(form.experienceMonths);
+      const parsedExperienceMonths = parseOptionalNumber(state.experienceMonths);
       if (
         parsedExperienceMonths !== null &&
         (Number.isNaN(parsedExperienceMonths) || parsedExperienceMonths < 0 || parsedExperienceMonths > 11)
       ) {
         return "Experience months must be between 0 and 11.";
       }
+
+      for (const entry of state.education) {
+        const degree = entry.degree.trim();
+        const college = entry.college.trim();
+        const hasContent = Boolean(degree || college || entry.year !== null);
+        if (hasContent && !degree && !college) {
+          return "Enter degree and college for each education row, or remove the row.";
+        }
+        if (entry.year !== null && (entry.year < 1950 || entry.year > 2100)) {
+          return "Graduation year must be between 1950 and 2100.";
+        }
+      }
       return null;
     }
 
-    if (!form.resume) {
-      return "Resume file is required.";
-    }
-    if (requiresCoverLetter && !form.coverLetterFile) {
-      return "Cover letter file is required for this job.";
+    if (index === 3) {
+      if (!state.resume) {
+        return "Resume file is required.";
+      }
+      if (requiresCoverLetter && !state.coverLetterFile) {
+        return "Cover letter file is required for this job.";
+      }
     }
     return null;
   };
 
-  const handleNext = () => {
-    const message = validateStep(stepIndex);
+  const flushFocusedField = () => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement) {
+      active.blur();
+    }
+  };
+
+  const handleNext = async () => {
+    flushFocusedField();
+    await new Promise<void>((resolve) => {
+      window.setTimeout(resolve, 0);
+    });
+
+    const snapshot = formRef.current;
+    const message = validateStep(stepIndex, snapshot);
     if (message) {
       setError(message);
       return;
@@ -234,13 +275,20 @@ export default function JobApplyFormPage() {
   };
 
   const handleSubmit = async () => {
+    flushFocusedField();
+    await new Promise<void>((resolve) => {
+      window.setTimeout(resolve, 0);
+    });
+
+    const activeForm = formRef.current;
+
     if (!applicationsOpen) {
       setError("This role is no longer accepting applications.");
       return;
     }
 
     for (let index = 0; index < APPLY_STEPS.length; index += 1) {
-      const message = validateStep(index);
+      const message = validateStep(index, activeForm);
       if (message) {
         setStepIndex(index);
         setError(message);
@@ -248,41 +296,38 @@ export default function JobApplyFormPage() {
       }
     }
 
-    const parsedSalary = parseOptionalNumber(form.expectedSalary);
-    const parsedExperienceYears = parseOptionalNumber(form.experienceYears);
-    const parsedExperienceMonths = parseOptionalNumber(form.experienceMonths);
-
-    const education = form.education.filter(
-      (entry) => entry.degree.trim() || entry.college.trim() || entry.year !== null,
-    );
+    const parsedSalary = parseOptionalNumber(activeForm.expectedSalary);
+    const parsedExperienceYears = parseOptionalNumber(activeForm.experienceYears);
+    const parsedExperienceMonths = parseOptionalNumber(activeForm.experienceMonths);
+    const education = normalizePublicEducation(activeForm.education);
 
     try {
       setSubmitting(true);
       setError(null);
       const response = await candidatesApi.applyPublic(jobId, {
-        firstName: form.firstName.trim(),
-        lastName: form.lastName.trim(),
-        email: form.email.trim(),
-        phone: form.phone.trim(),
-        altPhone: form.altPhone.trim(),
-        location: form.location.trim(),
-        linkedin: form.linkedin.trim(),
-        portfolio: form.portfolio.trim(),
-        currentCompany: form.currentCompany.trim(),
-        currentRole: form.currentRole.trim(),
-        referredBy: form.referredBy.trim(),
+        firstName: activeForm.firstName.trim(),
+        lastName: activeForm.lastName.trim(),
+        email: activeForm.email.trim(),
+        phone: activeForm.phone.trim(),
+        altPhone: activeForm.altPhone.trim(),
+        location: activeForm.location.trim(),
+        linkedin: activeForm.linkedin.trim(),
+        portfolio: activeForm.portfolio.trim(),
+        currentCompany: activeForm.currentCompany.trim(),
+        currentRole: activeForm.currentRole.trim(),
+        referredBy: activeForm.referredBy.trim(),
         expectedSalary: parsedSalary,
-        noticePeriod: form.noticePeriod.trim(),
-        workAuthorization: form.workAuthorization,
-        coverLetter: form.coverLetter.trim(),
-        skills: form.skills,
-        certifications: form.certifications,
-        languages: form.languages,
+        noticePeriod: activeForm.noticePeriod.trim(),
+        workAuthorization: activeForm.workAuthorization,
+        coverLetter: activeForm.coverLetter.trim(),
+        skills: activeForm.skills,
+        certifications: activeForm.certifications,
+        languages: activeForm.languages,
         education,
         experienceYears: parsedExperienceYears,
         experienceMonths: parsedExperienceMonths,
-        resume: form.resume,
-        coverLetterFile: form.coverLetterFile,
+        resume: activeForm.resume,
+        coverLetterFile: activeForm.coverLetterFile,
       });
 
       setSubmitted({
@@ -591,6 +636,7 @@ export default function JobApplyFormPage() {
                   </div>
                   <div>
                     <Label>Skills</Label>
+                    <p className="text-sm text-muted-foreground">Press Enter or tab out of the field after each skill.</p>
                     <div className="mt-1.5">
                       <TagSelector
                         values={form.skills}
@@ -630,7 +676,12 @@ export default function JobApplyFormPage() {
                   </div>
                   <div className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-sm font-medium">Education</p>
+                      <div>
+                        <p className="text-sm font-medium">Education</p>
+                        <p className="text-sm text-muted-foreground">
+                          Add degree and college for each qualification (graduation year optional).
+                        </p>
+                      </div>
                       <Button
                         type="button"
                         variant="outline"

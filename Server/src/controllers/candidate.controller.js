@@ -26,6 +26,7 @@ const {
   statusOptions,
 } = require("../validation/candidate.validation");
 const { createAuditLog } = require("../services/audit.service");
+const { sendJobApplicationReceivedEmail } = require("../services/email.service");
 const {
   notifyCandidateNote,
   notifyCandidateStageChange,
@@ -38,7 +39,8 @@ const {
 } = require("../services/resumeScoring.service");
 const { getResumeUploadPolicy, validateResumeUpload } = require("../services/workspace-settings.service");
 const { buildValidationError } = require("../utils/api-response");
-const { normalizeMultipartBody } = require("../utils/multipart");
+const { applyRecruiterJobScope, buildRecruiterCandidateScope } = require("../utils/job-access");
+const { normalizeMultipartBody, normalizePublicApplyMultipartBody } = require("../utils/multipart");
 const { getMergedDepartments } = require("./department.controller");
 const {
   assertJobAcceptsNewApplicant,
@@ -200,16 +202,51 @@ const toComparableId = (value) => {
   return value._id?.toString?.() || value.id?.toString?.() || value.toString?.() || "";
 };
 
-const canManageCandidate = (candidate, user) =>
-  Boolean(
-    user &&
-      (user.role === "admin" ||
-        toComparableId(candidate.recruiterAssigned) === user.id ||
-        toComparableId(candidate.createdBy) === user.id)
-  );
+const resolveCandidateJobHiringManagerId = async (candidate) => {
+  const jobRef = candidate.jobId;
+  if (!jobRef) {
+    return "";
+  }
 
-const deriveCandidatePermissions = (candidate, viewerUser) => {
-  const canManage = canManageCandidate(candidate, viewerUser);
+  if (typeof jobRef === "object" && jobRef !== null && "hiringManagerId" in jobRef) {
+    return toComparableId(jobRef.hiringManagerId);
+  }
+
+  const jobId = toComparableId(jobRef);
+  if (!jobId) {
+    return "";
+  }
+
+  const job = await Job.findById(jobId).select("hiringManagerId").lean();
+  return toComparableId(job?.hiringManagerId);
+};
+
+const canManageCandidate = async (candidate, user) => {
+  if (!user) {
+    return false;
+  }
+
+  if (user.role === "admin") {
+    return true;
+  }
+
+  if (user.role !== "recruiter") {
+    return false;
+  }
+
+  if (
+    toComparableId(candidate.recruiterAssigned) === user.id ||
+    toComparableId(candidate.createdBy) === user.id
+  ) {
+    return true;
+  }
+
+  const hiringManagerId = await resolveCandidateJobHiringManagerId(candidate);
+  return Boolean(hiringManagerId && hiringManagerId === user.id);
+};
+
+const deriveCandidatePermissions = async (candidate, viewerUser) => {
+  const canManage = await canManageCandidate(candidate, viewerUser);
   const canView = Boolean(viewerUser);
 
   return {
@@ -407,9 +444,9 @@ const mergeDepartmentNames = (...groups) =>
     )
   ).sort((left, right) => left.localeCompare(right));
 
-const loadCandidateMeta = async () => {
+const loadCandidateMeta = async (user = null) => {
   const [jobs, mergedDepartments, candidateDepartments, recruiters] = await Promise.all([
-    Job.find({ archived: false }).select("title department requireCoverLetter"),
+    Job.find(applyRecruiterJobScope({ archived: false }, user)).select("title department requireCoverLetter"),
     getMergedDepartments(),
     Candidate.distinct("department", { archived: false }),
     User.find({ role: { $in: ["admin", "recruiter"] } }).select("name email role"),
@@ -511,11 +548,14 @@ const normalizeCandidateResponse = async (
       size: 0,
       mimeType: "",
     },
-    skills: candidate.skills,
-    experience: candidate.experience,
-    education: candidate.education,
-    certifications: candidate.certifications,
-    languages: candidate.languages,
+    skills: Array.isArray(candidate.skills) ? candidate.skills : [],
+    experience: {
+      years: candidate.experience?.years ?? 0,
+      months: candidate.experience?.months ?? 0,
+    },
+    education: Array.isArray(candidate.education) ? candidate.education : [],
+    certifications: Array.isArray(candidate.certifications) ? candidate.certifications : [],
+    languages: Array.isArray(candidate.languages) ? candidate.languages : [],
     recruiterAssigned: normalizeUser(candidate.recruiterAssigned),
     stage: candidate.stage,
     priority: candidate.priority,
@@ -525,7 +565,7 @@ const normalizeCandidateResponse = async (
     aiStatus: candidate.aiStatus || (candidate.resumeUrl ? "queued" : "not-started"),
     aiError: candidate.aiError || "",
     aiScoredAt: candidate.aiScoredAt || null,
-    permissions: deriveCandidatePermissions(candidate, viewerUser),
+    permissions: await deriveCandidatePermissions(candidate, viewerUser),
     statusIndicator: deriveStatusIndicator(candidate),
     notesCount: candidate.notesCount,
     archived: candidate.archived,
@@ -555,17 +595,8 @@ const normalizeCandidateResponse = async (
   };
 };
 
-const ensureManageAccess = (candidate, req, res) => {
-  if (!canManageCandidate(candidate, req.user)) {
-    res.status(403).json({ message: "Forbidden" });
-    return false;
-  }
-
-  return true;
-};
-
-const ensureStageMoveAccess = (req, res) => {
-  if (!req.user || !["admin", "recruiter"].includes(req.user.role)) {
+const ensureManageAccess = async (candidate, req, res) => {
+  if (!(await canManageCandidate(candidate, req.user))) {
     res.status(403).json({ message: "Forbidden" });
     return false;
   }
@@ -646,12 +677,12 @@ const getCandidates = async (req, res) => {
 
   try {
     const filters = parsedQuery.data;
-    const query = buildListQuery(filters);
+    const query = await buildRecruiterCandidateScope(req.user, buildListQuery(filters));
     const skip = (filters.page - 1) * filters.limit;
 
     const [items, total, meta] = await Promise.all([
       Candidate.find(query)
-        .populate("jobId", "title department location")
+        .populate("jobId", "title department location hiringManagerId")
         .populate("recruiterAssigned", "name email role")
         .populate("createdBy", "name email role")
         .populate("updatedBy", "name email role")
@@ -659,7 +690,7 @@ const getCandidates = async (req, res) => {
         .skip(skip)
         .limit(filters.limit),
       Candidate.countDocuments(query),
-      loadCandidateMeta(),
+      loadCandidateMeta(req.user),
     ]);
 
     return res.status(200).json({
@@ -679,9 +710,9 @@ const getCandidates = async (req, res) => {
   }
 };
 
-const getCandidatesMeta = async (_req, res) => {
+const getCandidatesMeta = async (req, res) => {
   try {
-    return res.status(200).json(await loadCandidateMeta());
+    return res.status(200).json(await loadCandidateMeta(req.user));
   } catch (error) {
     return res.status(500).json({ message: error.message });
   }
@@ -690,7 +721,7 @@ const getCandidatesMeta = async (_req, res) => {
 const getCandidateById = async (req, res) => {
   try {
     const candidate = await Candidate.findById(req.params.id)
-      .populate("jobId", "title department location")
+      .populate("jobId", "title department location hiringManagerId")
       .populate("recruiterAssigned", "name email role")
       .populate("createdBy", "name email role")
       .populate("updatedBy", "name email role")
@@ -816,7 +847,7 @@ const createCandidate = async (req, res) => {
     }
 
     const savedCandidate = await Candidate.findById(candidate._id)
-      .populate("jobId", "title department location")
+      .populate("jobId", "title department location hiringManagerId")
       .populate("recruiterAssigned", "name email role")
       .populate("createdBy", "name email role")
       .populate("updatedBy", "name email role")
@@ -854,7 +885,7 @@ const updateCandidate = async (req, res) => {
       return res.status(404).json({ message: "Candidate not found" });
     }
 
-    if (!ensureManageAccess(candidate, req, res)) {
+    if (!(await ensureManageAccess(candidate, req, res))) {
       return;
     }
 
@@ -1018,7 +1049,7 @@ const updateCandidate = async (req, res) => {
     }
 
     const populated = await Candidate.findById(candidate._id)
-      .populate("jobId", "title department location")
+      .populate("jobId", "title department location hiringManagerId")
       .populate("recruiterAssigned", "name email role")
       .populate("createdBy", "name email role")
       .populate("updatedBy", "name email role")
@@ -1045,7 +1076,7 @@ const updateCandidateStage = async (req, res) => {
       return res.status(404).json({ message: "Candidate not found" });
     }
 
-    if (!ensureStageMoveAccess(req, res)) {
+    if (!(await ensureManageAccess(candidate, req, res))) {
       return;
     }
 
@@ -1094,7 +1125,7 @@ const updateCandidateStage = async (req, res) => {
     }
 
     const populated = await Candidate.findById(candidate._id)
-      .populate("jobId", "title department location")
+      .populate("jobId", "title department location hiringManagerId")
       .populate("recruiterAssigned", "name email role")
       .populate("createdBy", "name email role")
       .populate("updatedBy", "name email role")
@@ -1121,7 +1152,7 @@ const assignCandidate = async (req, res) => {
       return res.status(404).json({ message: "Candidate not found" });
     }
 
-    if (!ensureManageAccess(candidate, req, res)) {
+    if (!(await ensureManageAccess(candidate, req, res))) {
       return;
     }
 
@@ -1155,7 +1186,7 @@ const assignCandidate = async (req, res) => {
     );
 
     const populated = await Candidate.findById(candidate._id)
-      .populate("jobId", "title department location")
+      .populate("jobId", "title department location hiringManagerId")
       .populate("recruiterAssigned", "name email role")
       .populate("createdBy", "name email role")
       .populate("updatedBy", "name email role")
@@ -1182,7 +1213,7 @@ const addCandidateNote = async (req, res) => {
       return res.status(404).json({ message: "Candidate not found" });
     }
 
-    if (!ensureManageAccess(candidate, req, res)) {
+    if (!(await ensureManageAccess(candidate, req, res))) {
       return;
     }
 
@@ -1240,7 +1271,7 @@ const addCandidateInterview = async (req, res) => {
       return res.status(404).json({ message: "Candidate not found" });
     }
 
-    if (!ensureManageAccess(candidate, req, res)) {
+    if (!(await ensureManageAccess(candidate, req, res))) {
       return;
     }
 
@@ -1272,7 +1303,7 @@ const addCandidateInterview = async (req, res) => {
     });
 
     const populated = await Candidate.findById(candidate._id)
-      .populate("jobId", "title department location")
+      .populate("jobId", "title department location hiringManagerId")
       .populate("recruiterAssigned", "name email role")
       .populate("createdBy", "name email role")
       .populate("updatedBy", "name email role")
@@ -1299,7 +1330,7 @@ const updateCandidateNote = async (req, res) => {
       return res.status(404).json({ message: "Candidate not found" });
     }
 
-    if (!ensureManageAccess(candidate, req, res)) {
+    if (!(await ensureManageAccess(candidate, req, res))) {
       return;
     }
 
@@ -1351,7 +1382,7 @@ const deleteCandidateNote = async (req, res) => {
       return res.status(404).json({ message: "Candidate not found" });
     }
 
-    if (!ensureManageAccess(candidate, req, res)) {
+    if (!(await ensureManageAccess(candidate, req, res))) {
       return;
     }
 
@@ -1396,7 +1427,7 @@ const deleteCandidate = async (req, res) => {
       return res.status(404).json({ message: "Candidate not found" });
     }
 
-    if (!ensureManageAccess(candidate, req, res)) {
+    if (!(await ensureManageAccess(candidate, req, res))) {
       return;
     }
 
@@ -1441,8 +1472,17 @@ const bulkActionCandidates = async (req, res) => {
       }
     }
 
-    const candidates = await Candidate.find({ _id: { $in: candidateIds } });
-    const manageableCandidates = candidates.filter((candidate) => canManageCandidate(candidate, req.user));
+    const candidates = await Candidate.find({ _id: { $in: candidateIds } }).populate(
+      "jobId",
+      "hiringManagerId"
+    );
+    const manageChecks = await Promise.all(
+      candidates.map(async (candidate) => ({
+        candidate,
+        allowed: await canManageCandidate(candidate, req.user),
+      }))
+    );
+    const manageableCandidates = manageChecks.filter((item) => item.allowed).map((item) => item.candidate);
 
     if (manageableCandidates.length === 0) {
       return res.status(403).json({ message: "No candidates available for this action" });
@@ -1595,7 +1635,7 @@ const checkDuplicateCandidate = async (req, res) => {
       jobId,
       archived: false,
     })
-      .populate("jobId", "title department")
+      .populate("jobId", "title department hiringManagerId")
       .populate("recruiterAssigned", "name email role");
 
     if (!duplicate) {
@@ -1666,7 +1706,7 @@ const applyToJobPublic = async (req, res) => {
     return res.status(400).json({ message: "Resume file is required" });
   }
 
-  const parsedBody = publicCandidateApplicationSchema.safeParse(normalizeMultipartBody(req.body));
+  const parsedBody = publicCandidateApplicationSchema.safeParse(normalizePublicApplyMultipartBody(req.body));
 
   if (!parsedBody.success) {
     unlinkUploadedFiles(uploadedFiles);
@@ -1730,9 +1770,33 @@ const applyToJobPublic = async (req, res) => {
       ? `${getPublicBaseUrl(req)}/uploads/resumes/${coverLetterFile.filename}`
       : "";
     const aiState = deriveAIStateForPayload({ resumeUrl });
-    const education = (payload.education || []).filter(
-      (entry) => entry.degree || entry.college || entry.year !== null
-    );
+    const normalizeTagList = (items = []) =>
+      items.map((item) => String(item || "").trim()).filter(Boolean);
+
+    const education = (payload.education || [])
+      .map((entry) => {
+        const degree = String(entry.degree || "").trim();
+        const college = String(entry.college || "").trim();
+        const rawYear = entry.year;
+        let year = null;
+
+        if (typeof rawYear === "number" && !Number.isNaN(rawYear)) {
+          year = rawYear;
+        } else if (rawYear !== null && rawYear !== undefined && String(rawYear).trim() !== "") {
+          const parsed = Number(rawYear);
+          year = Number.isNaN(parsed) ? null : parsed;
+        }
+
+        return { degree, college, year };
+      })
+      .filter(
+        (entry) =>
+          entry.degree || entry.college || (typeof entry.year === "number" && !Number.isNaN(entry.year))
+      );
+
+    const assignedJobRecruiter = job.hiringManagerId
+      ? await ensureAssignableRecruiter(toComparableId(job.hiringManagerId))
+      : null;
 
     const candidate = await Candidate.create({
       name: fullName,
@@ -1748,16 +1812,17 @@ const applyToJobPublic = async (req, res) => {
       expectedSalary: payload.expectedSalary,
       noticePeriod: payload.noticePeriod,
       workAuthorization: payload.workAuthorization,
-      skills: payload.skills || [],
-      certifications: payload.certifications || [],
-      languages: payload.languages || [],
+      skills: normalizeTagList(payload.skills),
+      certifications: normalizeTagList(payload.certifications),
+      languages: normalizeTagList(payload.languages),
       education,
       experience: {
-        years: payload.experienceYears ?? 0,
-        months: payload.experienceMonths ?? 0,
+        years: typeof payload.experienceYears === "number" ? payload.experienceYears : 0,
+        months: typeof payload.experienceMonths === "number" ? payload.experienceMonths : 0,
       },
       jobId: job._id,
       department: job.department,
+      recruiterAssigned: assignedJobRecruiter?._id || null,
       source: "portal",
       resumeUrl,
       resumeMeta: {
@@ -1802,6 +1867,22 @@ const applyToJobPublic = async (req, res) => {
             source: "portal",
           },
         },
+        ...(assignedJobRecruiter
+          ? [
+              {
+                type: "assignment",
+                title: "Recruiter assigned",
+                description: `Automatically assigned to the hiring manager for ${job.title}.`,
+                actorId: job.createdBy?._id || job.createdBy,
+                actorName: "System",
+                createdAt: new Date(),
+                meta: {
+                  recruiterAssigned: assignedJobRecruiter._id,
+                  source: "job-hiring-manager",
+                },
+              },
+            ]
+          : []),
       ],
       ...aiState,
     });
@@ -1832,6 +1913,11 @@ const applyToJobPublic = async (req, res) => {
       job,
     });
 
+    await sendJobApplicationReceivedEmail({
+      candidate,
+      job,
+    });
+
     await closeJobIfApplicantLimitReached(job, req);
 
     return res.status(201).json({
@@ -1853,7 +1939,7 @@ const rescoreCandidate = async (req, res) => {
       return res.status(404).json({ message: "Candidate not found" });
     }
 
-    if (!ensureManageAccess(candidate, req, res)) {
+    if (!(await ensureManageAccess(candidate, req, res))) {
       return;
     }
 
@@ -1869,12 +1955,7 @@ const rescoreCandidate = async (req, res) => {
     await queueCandidateResumeScoring(candidate._id.toString());
 
     const refreshedCandidate = await Candidate.findById(candidate._id)
-      .populate("jobId", "title department location")
-      .populate("recruiterAssigned", "name email role")
-      .populate("createdBy", "name email role")
-      .populate("updatedBy", "name email role")
-      .populate("stageHistory.changedBy", "name email role");
-
+      .populate("jobId", "title department location hiringManagerId")
     return res.status(202).json(
       await normalizeCandidateResponse(refreshedCandidate, { includeNotes: true, viewerUser: req.user })
     );
@@ -1893,9 +1974,17 @@ const rescoreCandidatesForJob = async (req, res) => {
     const candidates = await Candidate.find({
       jobId: job._id,
       archived: false,
-    }).select("name resumeUrl resumeMeta recruiterAssigned createdBy");
+    })
+      .select("name resumeUrl resumeMeta recruiterAssigned createdBy jobId")
+      .populate("jobId", "hiringManagerId");
 
-    const manageableCandidates = candidates.filter((candidate) => canManageCandidate(candidate, req.user));
+    const manageChecks = await Promise.all(
+      candidates.map(async (candidate) => ({
+        candidate,
+        allowed: await canManageCandidate(candidate, req.user),
+      }))
+    );
+    const manageableCandidates = manageChecks.filter((item) => item.allowed).map((item) => item.candidate);
 
     const queuedCandidates = [];
     const skipped = [];

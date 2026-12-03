@@ -91,6 +91,11 @@ export function TagSelector({
             value={inputValue}
             onChange={(event) => setInputValue(event.target.value)}
             onKeyDown={handleKeyDown}
+            onBlur={() => {
+              if (inputValue.trim()) {
+                addValue(inputValue);
+              }
+            }}
             placeholder={inputPlaceholder}
             disabled={disabled || atLimit}
             className={cn("h-11 rounded-2xl", inputClassName ?? "w-full max-w-[220px] sm:w-[220px]")}
@@ -119,6 +124,11 @@ export function TagSelector({
           value={inputValue}
           onChange={(event) => setInputValue(event.target.value)}
           onKeyDown={handleKeyDown}
+          onBlur={() => {
+            if (inputValue.trim()) {
+              addValue(inputValue);
+            }
+          }}
           placeholder={inputPlaceholder}
           disabled={disabled || atLimit}
           className={cn(

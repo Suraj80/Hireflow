@@ -256,7 +256,8 @@ const publicCandidateApplicationSchema = z.object({
   skills: z.preprocess(parseJsonArray, z.array(z.string().trim().min(1).max(40)).max(25).default([])),
   certifications: z.preprocess(parseJsonArray, z.array(z.string().trim().min(1).max(60)).max(20).default([])),
   languages: z.preprocess(parseJsonArray, z.array(z.string().trim().min(1).max(40)).max(15).default([])),
-  education: z.preprocess(parseJsonArray, z.array(educationSchema).max(10).default([])),
+  education: z
+    .preprocess(parseJsonArray, z.array(educationSchema).max(10).default([])),
   experienceYears: optionalNumber.optional().default(null),
   experienceMonths: publicExperienceMonths,
 });

@@ -17,9 +17,9 @@ const {
 } = require("../validation/job.validation");
 const { notifyJobEvent, removeNotificationsForEntity } = require("../services/notification.service");
 const { buildValidationError } = require("../utils/api-response");
+const { applyRecruiterJobScope, canAccessJob } = require("../utils/job-access");
 
-const canManageJob = (job, user) =>
-  user && (user.role === "admin" || job.createdBy.toString() === user.id);
+const canManageJob = (job, user) => canAccessJob(job, user);
 
 const buildLegacyRequirementsHTML = (requirements = {}) => {
   const pieces = [];
@@ -216,7 +216,10 @@ const getJobs = async (req, res) => {
 
   try {
     const { page, limit, status, department, type, search, sort, includeArchived } = parsedQuery.data;
-    const query = buildListQuery({ search, status, department, type, includeArchived });
+    const query = applyRecruiterJobScope(
+      buildListQuery({ search, status, department, type, includeArchived }),
+      req.user
+    );
     const skip = (page - 1) * limit;
 
     const [jobs, total, departments] = await Promise.all([
@@ -264,6 +267,10 @@ const getJobById = async (req, res) => {
     const applicantsCount = await countJobApplicants(job._id);
 
     if (req.user) {
+      if (!canAccessJob(job, req.user)) {
+        return res.status(404).json({ message: "Job not found" });
+      }
+
       return res.status(200).json(normalizeJobResponse(job, applicantsCount));
     }
 
@@ -309,6 +316,10 @@ const createJob = async (req, res) => {
 
     if (hiringManagerRecord === false) {
       return res.status(400).json({ message: "Selected hiring manager is invalid" });
+    }
+
+    if (req.user.role === "recruiter" && hiringManagerRecord?._id?.toString() !== req.user.id) {
+      return res.status(403).json({ message: "Recruiters can only create jobs assigned to themselves" });
     }
 
     const job = await Job.create({

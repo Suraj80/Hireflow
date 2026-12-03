@@ -6,7 +6,31 @@ import {
   CandidateSource,
   CandidateStage,
   CandidateStatusIndicator,
+  PublicApplicationEducation,
 } from "@/features/candidates/types";
+
+export const normalizePublicEducation = (entries: PublicApplicationEducation[]) =>
+  entries
+    .map((entry) => {
+      const degree = String(entry.degree || "").trim();
+      const college = String(entry.college || "").trim();
+      let year: number | null = null;
+
+      if (typeof entry.year === "number" && !Number.isNaN(entry.year)) {
+        year = entry.year;
+      } else if (entry.year !== null && entry.year !== undefined && String(entry.year).trim() !== "") {
+        const parsed = Number(entry.year);
+        year = Number.isNaN(parsed) ? null : parsed;
+      }
+
+      return { degree, college, year };
+    })
+    .filter(
+      (entry) =>
+        entry.degree ||
+        entry.college ||
+        (entry.year !== null && typeof entry.year === "number" && Number.isFinite(entry.year)),
+    );
 
 export const stageOrder: CandidateStage[] = [
   "Applied",

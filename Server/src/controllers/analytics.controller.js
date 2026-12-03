@@ -2,6 +2,12 @@ const mongoose = require("mongoose");
 const Candidate = require("../models/Candidate");
 const Job = require("../models/Job");
 const Interview = require("../models/Interview");
+const {
+  applyRecruiterJobScope,
+  buildRecruiterCandidateScope,
+  buildRecruiterInterviewScope,
+  canRecruiterAccessJobId,
+} = require("../utils/job-access");
 
 const buildObjectId = (value) => new mongoose.Types.ObjectId(value);
 
@@ -25,7 +31,21 @@ const buildCreatedAtRange = (from, to) => {
   return range;
 };
 
-const buildCandidateMatch = (query) => {
+const ensureJobFilterAllowed = async (user, query, res) => {
+  if (!query.jobId || !mongoose.Types.ObjectId.isValid(query.jobId)) {
+    return true;
+  }
+
+  const allowed = await canRecruiterAccessJobId(user, query.jobId);
+  if (!allowed) {
+    res.status(403).json({ message: "Forbidden" });
+    return false;
+  }
+
+  return true;
+};
+
+const buildCandidateMatch = async (query, user) => {
   const match = { archived: false };
   const createdAtRange = buildCreatedAtRange(query.from, query.to);
 
@@ -37,20 +57,20 @@ const buildCandidateMatch = (query) => {
     match.createdAt = createdAtRange;
   }
 
-  return match;
+  return buildRecruiterCandidateScope(user, match);
 };
 
-const buildJobMatch = (query) => {
+const buildJobMatch = (query, user) => {
   const match = { archived: false };
 
   if (query.jobId && mongoose.Types.ObjectId.isValid(query.jobId)) {
     match._id = buildObjectId(query.jobId);
   }
 
-  return match;
+  return applyRecruiterJobScope(match, user);
 };
 
-const buildInterviewMatch = (query, upcomingOnly = false) => {
+const buildInterviewMatch = async (query, user, upcomingOnly = false) => {
   const match = { deletedAt: null };
 
   if (query.jobId && mongoose.Types.ObjectId.isValid(query.jobId)) {
@@ -63,7 +83,7 @@ const buildInterviewMatch = (query, upcomingOnly = false) => {
     nextWeek.setDate(nextWeek.getDate() + 7);
     match.scheduledAt = { $gte: now, $lt: nextWeek };
     match.status = { $nin: ["Cancelled", "Completed"] };
-    return match;
+    return buildRecruiterInterviewScope(user, match);
   }
 
   const createdAtRange = buildCreatedAtRange(query.from, query.to);
@@ -71,20 +91,20 @@ const buildInterviewMatch = (query, upcomingOnly = false) => {
     match.scheduledAt = createdAtRange;
   }
 
-  return match;
+  return buildRecruiterInterviewScope(user, match);
 };
 
 const safePercent = (value) => (Number.isFinite(value) ? Number(value.toFixed(1)) : 0);
 
 const getAnalyticsOverview = async (req, res) => {
   try {
-    const candidateMatch = { archived: false };
-    if (req.query.jobId && mongoose.Types.ObjectId.isValid(req.query.jobId)) {
-      candidateMatch.jobId = buildObjectId(req.query.jobId);
+    if (!(await ensureJobFilterAllowed(req.user, req.query, res))) {
+      return;
     }
 
-    const jobMatch = buildJobMatch(req.query);
-    const upcomingInterviewMatch = buildInterviewMatch(req.query, true);
+    const candidateMatch = await buildCandidateMatch(req.query, req.user);
+    const jobMatch = buildJobMatch(req.query, req.user);
+    const upcomingInterviewMatch = await buildInterviewMatch(req.query, req.user, true);
     const now = new Date();
     const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
     const nextMonthStart = new Date(now.getFullYear(), now.getMonth() + 1, 1);
@@ -160,7 +180,7 @@ const getAnalyticsOverview = async (req, res) => {
           },
         },
       ]),
-      Interview.countDocuments(buildInterviewMatch(req.query)),
+      Interview.countDocuments(await buildInterviewMatch(req.query, req.user)),
       Interview.countDocuments(upcomingInterviewMatch),
       Candidate.countDocuments({
         ...candidateMatch,
@@ -332,7 +352,11 @@ const getAnalyticsOverview = async (req, res) => {
 
 const getPipelineAnalytics = async (req, res) => {
   try {
-    const candidateMatch = buildCandidateMatch(req.query);
+    if (!(await ensureJobFilterAllowed(req.user, req.query, res))) {
+      return;
+    }
+
+    const candidateMatch = await buildCandidateMatch(req.query, req.user);
     const counts = await Candidate.aggregate([
       { $match: candidateMatch },
       {
@@ -366,7 +390,11 @@ const getPipelineAnalytics = async (req, res) => {
 
 const getSourceAnalytics = async (req, res) => {
   try {
-    const candidateMatch = buildCandidateMatch(req.query);
+    if (!(await ensureJobFilterAllowed(req.user, req.query, res))) {
+      return;
+    }
+
+    const candidateMatch = await buildCandidateMatch(req.query, req.user);
     const counts = await Candidate.aggregate([
       { $match: candidateMatch },
       {
@@ -401,10 +429,14 @@ const getSourceAnalytics = async (req, res) => {
 
 const getTimeToHireAnalytics = async (req, res) => {
   try {
-    const candidateMatch = {
-      ...buildCandidateMatch(req.query),
-      stage: "Hired",
-    };
+    if (!(await ensureJobFilterAllowed(req.user, req.query, res))) {
+      return;
+    }
+
+    const scopedMatch = await buildCandidateMatch(req.query, req.user);
+    const candidateMatch = scopedMatch.$and
+      ? { $and: [...scopedMatch.$and, { stage: "Hired" }] }
+      : { ...scopedMatch, stage: "Hired" };
 
     const items = await Candidate.aggregate([
       { $match: candidateMatch },
@@ -484,7 +516,11 @@ const getTimeToHireAnalytics = async (req, res) => {
 
 const getInterviewAnalytics = async (req, res) => {
   try {
-    const match = buildInterviewMatch(req.query, true);
+    if (!(await ensureJobFilterAllowed(req.user, req.query, res))) {
+      return;
+    }
+
+    const match = await buildInterviewMatch(req.query, req.user, true);
     const [count, items] = await Promise.all([
       Interview.countDocuments(match),
       Interview.find(match)

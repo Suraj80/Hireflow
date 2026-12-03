@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, LoaderCircle } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { candidatesApi } from "@/features/candidates/api";
@@ -9,6 +9,7 @@ import { Candidate } from "@/features/candidates/types";
 
 export default function CreateCandidatePage() {
   const { candidateId } = useParams();
+  const navigate = useNavigate();
   const [candidate, setCandidate] = useState<Candidate | null>(null);
   const [loading, setLoading] = useState(Boolean(candidateId));
   const [error, setError] = useState<string | null>(null);
@@ -22,6 +23,12 @@ export default function CreateCandidatePage() {
       try {
         setLoading(true);
         const response = await candidatesApi.getById(candidateId);
+        if (!response.permissions.canEdit) {
+          setError("You do not have permission to edit this candidate.");
+          setCandidate(null);
+          return;
+        }
+
         setCandidate(response);
         setError(null);
       } catch (loadError) {
@@ -36,6 +43,18 @@ export default function CreateCandidatePage() {
 
     void loadCandidate();
   }, [candidateId]);
+
+  useEffect(() => {
+    if (!candidateId || loading || candidate || !error) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      navigate(`/candidates/${candidateId}`, { replace: true });
+    }, 2500);
+
+    return () => window.clearTimeout(timer);
+  }, [candidate, candidateId, error, loading, navigate]);
 
   return (
     <div className="space-y-6 animate-fade-in">

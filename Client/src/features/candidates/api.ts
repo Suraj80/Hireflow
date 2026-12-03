@@ -1,4 +1,5 @@
 import { api } from "@/lib/api";
+import { normalizePublicEducation } from "@/features/candidates/helpers";
 import { CandidateFormValues, formatCandidatePayload, InterviewFormValues } from "@/features/candidates/schema";
 import {
   Candidate,
@@ -195,7 +196,7 @@ export const candidatesApi = {
     formData.append("skills", JSON.stringify(payload.skills));
     formData.append("certifications", JSON.stringify(payload.certifications));
     formData.append("languages", JSON.stringify(payload.languages));
-    formData.append("education", JSON.stringify(payload.education));
+    formData.append("education", JSON.stringify(normalizePublicEducation(payload.education)));
     formData.append(
       "experienceYears",
       payload.experienceYears === null ? "" : String(payload.experienceYears),

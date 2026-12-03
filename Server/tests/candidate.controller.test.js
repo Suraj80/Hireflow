@@ -359,6 +359,7 @@ test("applyToJobPublic creates a candidate, queues AI scoring, and triggers new 
 
   const queueCandidateResumeScoring = createSpy(async () => undefined);
   const notifyNewApplication = createSpy(async () => undefined);
+  const sendJobApplicationReceivedEmail = createSpy(async () => undefined);
   const createAuditLog = createSpy(async () => undefined);
 
   const jobDocument = {
@@ -457,6 +458,8 @@ test("applyToJobPublic creates a candidate, queues AI scoring, and triggers new 
     assert.equal(notifyNewApplication.calls[0][0].candidate.name, "Avery Jordan");
     assert.equal(createAuditLog.calls.length, 1);
   } finally {
+    assert.equal(sendJobApplicationReceivedEmail.calls.length, 1);
+    assert.equal(sendJobApplicationReceivedEmail.calls[0][0].candidate.email, "avery@example.com");
     restore();
   }
 });

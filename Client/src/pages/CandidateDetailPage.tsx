@@ -527,7 +527,9 @@ export default function CandidateDetailPage() {
                   <div className="rounded-[22px] border border-border/80 p-4">
                     <p className="text-sm text-muted-foreground">Experience</p>
                     <p className="mt-1 font-medium">
-                      {candidate.experience.years} years, {candidate.experience.months} months
+                      {candidate.experience.years > 0 || candidate.experience.months > 0
+                        ? `${candidate.experience.years} years, ${candidate.experience.months} months`
+                        : "Not added"}
                     </p>
                     <p className="mt-2 text-sm text-muted-foreground">Priority</p>
                     <p className="mt-1 font-medium">{priorityLabels[candidate.priority]}</p>

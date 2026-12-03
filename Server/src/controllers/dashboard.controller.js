@@ -1,11 +1,13 @@
-const mongoose = require("mongoose");
 const Candidate = require("../models/Candidate");
 const Job = require("../models/Job");
 const Interview = require("../models/Interview");
+const {
+  applyRecruiterJobScope,
+  buildRecruiterCandidateScope,
+  buildRecruiterInterviewScope,
+} = require("../utils/job-access");
 
-const asObjectId = (value) => new mongoose.Types.ObjectId(value);
-
-const buildDashboardFilters = (user) => {
+const buildDashboardFilters = async (user) => {
   if (!user) {
     return {
       candidateMatch: { archived: false },
@@ -16,18 +18,9 @@ const buildDashboardFilters = (user) => {
 
   if (user.role === "recruiter") {
     return {
-      candidateMatch: {
-        archived: false,
-        $or: [{ recruiterAssigned: asObjectId(user.id) }, { createdBy: asObjectId(user.id) }],
-      },
-      jobMatch: {
-        archived: false,
-        createdBy: asObjectId(user.id),
-      },
-      interviewMatch: {
-        deletedAt: null,
-        $or: [{ recruiterId: asObjectId(user.id) }, { createdBy: asObjectId(user.id) }],
-      },
+      candidateMatch: await buildRecruiterCandidateScope(user, { archived: false }),
+      jobMatch: applyRecruiterJobScope({ archived: false }, user),
+      interviewMatch: await buildRecruiterInterviewScope(user, { deletedAt: null }),
     };
   }
 
@@ -65,7 +58,7 @@ const buildRecentActivityCandidateMatch = (candidateMatch) => ({
 
 const getDashboardOverview = async (req, res) => {
   try {
-    const { candidateMatch, jobMatch, interviewMatch } = buildDashboardFilters(req.user);
+    const { candidateMatch, jobMatch, interviewMatch } = await buildDashboardFilters(req.user);
     const { start: monthStart, end: monthEnd } = getThisMonthRange();
     const { start: nextWeekStart, end: nextWeekEnd } = getNextWeekRange();
     const recentActivityCutoff = getRecentActivityCutoff();

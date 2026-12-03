@@ -20,7 +20,34 @@ const normalizeMultipartBody = (body = {}) =>
     return accumulator;
   }, {});
 
+const parseJsonArrayField = (value) => {
+  if (Array.isArray(value)) {
+    return value;
+  }
+
+  if (typeof value === "string" && value.trim()) {
+    try {
+      const parsed = JSON.parse(value);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_error) {
+      return [];
+    }
+  }
+
+  return [];
+};
+
+const normalizePublicApplyMultipartBody = (body = {}) => {
+  const normalized = normalizeMultipartBody(body);
+  normalized.skills = parseJsonArrayField(normalized.skills);
+  normalized.certifications = parseJsonArrayField(normalized.certifications);
+  normalized.languages = parseJsonArrayField(normalized.languages);
+  normalized.education = parseJsonArrayField(normalized.education);
+  return normalized;
+};
+
 module.exports = {
   normalizeMultipartBody,
   normalizeMultipartValue,
+  normalizePublicApplyMultipartBody,
 };

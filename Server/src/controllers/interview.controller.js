@@ -2,6 +2,7 @@ const Candidate = require("../models/Candidate");
 const Interview = require("../models/Interview");
 const Job = require("../models/Job");
 const User = require("../models/User");
+const { applyRecruiterJobScope } = require("../utils/job-access");
 const { createAuditLog } = require("../services/audit.service");
 const { sendInterviewInviteEmails, sendInterviewReminderEmails } = require("../services/email.service");
 const {
@@ -321,9 +322,9 @@ const mapInterview = (interview, user) => {
   };
 };
 
-const loadInterviewMeta = async () => {
+const loadInterviewMeta = async (user = null) => {
   const [jobs, recruiters, interviewers, candidates] = await Promise.all([
-    Job.find({ archived: false }).select("title department location"),
+    Job.find(applyRecruiterJobScope({ archived: false }, user)).select("title department location"),
     User.find({ role: { $in: ["admin", "recruiter"] } }).select("name email role"),
     User.find({ role: { $in: ["admin", "recruiter", "viewer"] } }).select("name email role"),
     Candidate.find({ archived: false }).select("name email stage jobId").populate("jobId", "title department location"),
@@ -421,7 +422,7 @@ const getInterviews = async (req, res) => {
         .skip(skip)
         .limit(filters.limit),
       Interview.countDocuments(query),
-      loadInterviewMeta(),
+      loadInterviewMeta(req.user),
     ]);
 
     const mappedItems = items.map((item) => mapInterview(item, req.user));
