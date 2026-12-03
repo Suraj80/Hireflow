@@ -46,7 +46,6 @@ const getWorkspaceEmailSettings = async () => {
     notifications: {
       email: settings?.notifications?.email ?? true,
       interviewReminders: settings?.notifications?.interviewReminders ?? true,
-      stageChanges: settings?.notifications?.stageChanges ?? true,
     },
   };
 };
@@ -151,72 +150,6 @@ const safeSendTransactionalEmail = async (payload, context = "transactional-emai
     console.error(`[email] ${context} failed`, error);
     return null;
   }
-};
-
-const buildStatusUrl = (candidate) => {
-  if (!candidate?.statusToken) {
-    return "";
-  }
-
-  const baseUrl = String(process.env.PUBLIC_CLIENT_URL || process.env.CLIENT_ORIGIN || "http://localhost:8080")
-    .split(",")[0]
-    .trim()
-    .replace(/\/+$/g, "");
-
-  return `${baseUrl}/status/${candidate.statusToken}`;
-};
-
-const sendCandidateStageChangeEmail = async ({
-  candidate,
-  job,
-  previousStage,
-  nextStage,
-  reason = "",
-}) => {
-  const settings = await getWorkspaceEmailSettings();
-  if (!settings.notifications.email || !settings.notifications.stageChanges || !candidate?.email) {
-    return { skipped: true, reason: "stage-emails-disabled" };
-  }
-
-  const safeName = escapeHtml(candidate.name || "Candidate");
-  const safeJobTitle = escapeHtml(job?.title || "your application");
-  const safeNextStage = escapeHtml(nextStage);
-  const safePreviousStage = escapeHtml(previousStage);
-  const safeReason = escapeHtml(reason);
-  const statusUrl = buildStatusUrl(candidate);
-
-  const htmlContent = `
-    <html>
-      <body>
-        <p>Hi ${safeName},</p>
-        <p>Your application for <strong>${safeJobTitle}</strong> has moved from <strong>${safePreviousStage}</strong> to <strong>${safeNextStage}</strong>.</p>
-        ${safeReason ? `<p>Update from the hiring team: ${safeReason}</p>` : ""}
-        ${statusUrl ? `<p>You can review your current application status here: <a href="${statusUrl}">${statusUrl}</a></p>` : ""}
-        <p>Best,<br />${escapeHtml(settings.companyName)}</p>
-      </body>
-    </html>
-  `;
-
-  const textContent = [
-    `Hi ${candidate.name || "Candidate"},`,
-    `Your application for ${job?.title || "your role"} has moved from ${previousStage} to ${nextStage}.`,
-    reason ? `Update from the hiring team: ${reason}` : "",
-    statusUrl ? `Track your application: ${statusUrl}` : "",
-    `Best, ${settings.companyName}`,
-  ]
-    .filter(Boolean)
-    .join("\n");
-
-  return safeSendTransactionalEmail(
-    {
-      to: [{ email: candidate.email, name: candidate.name }],
-      subject: `Application update: ${job?.title || "HireFlow"} -> ${nextStage}`,
-      htmlContent,
-      textContent,
-      tags: ["candidate-stage-change"],
-    },
-    "candidate-stage-change-email"
-  );
 };
 
 const buildInterviewEmailDetails = ({ interview, candidate, job }) => ({
@@ -547,7 +480,6 @@ const sendInterviewReminderEmails = async ({
 module.exports = {
   getEmailConfig,
   isEmailConfigured,
-  sendCandidateStageChangeEmail,
   sendInterviewInviteEmails,
   sendInterviewReminderEmails,
   sendOfferLetterEmail,

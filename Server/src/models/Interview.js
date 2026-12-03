@@ -210,7 +210,7 @@ const interviewSchema = new mongoose.Schema(
     calendarSync: {
       provider: {
         type: String,
-        enum: ["none", "google", "outlook"],
+        enum: ["none", "google"],
         default: "none",
       },
       eventId: {

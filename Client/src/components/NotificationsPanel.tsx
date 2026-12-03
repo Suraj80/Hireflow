@@ -20,12 +20,20 @@ const getNotificationIcon = (type: string) => {
     return UserPlus;
   }
 
+  if (type.includes("job-")) {
+    return Calendar;
+  }
+
   if (type.includes("interview")) {
     return Calendar;
   }
 
   if (type.includes("offer")) {
     return CircleDollarSign;
+  }
+
+  if (type.includes("note")) {
+    return CheckCircle2;
   }
 
   if (type.includes("feedback") || type.includes("stage")) {

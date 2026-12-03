@@ -15,7 +15,7 @@ const {
   jobsQuerySchema,
   jobUpdateSchema,
 } = require("../validation/job.validation");
-const { removeNotificationsForEntity } = require("../services/notification.service");
+const { notifyJobEvent, removeNotificationsForEntity } = require("../services/notification.service");
 const { buildValidationError } = require("../utils/api-response");
 
 const canManageJob = (job, user) =>
@@ -341,6 +341,12 @@ const createJob = async (req, res) => {
       },
     });
 
+    if (job.status === "open") {
+      await notifyJobEvent({ job, actorId: req.user.id, action: "published" });
+    } else {
+      await notifyJobEvent({ job, actorId: req.user.id, action: "created" });
+    }
+
     return res.status(201).json(normalizeJobResponse(populatedJob, 0));
   } catch (error) {
     return res.status(500).json({ message: error.message });
@@ -403,6 +409,8 @@ const updateJob = async (req, res) => {
       return res.status(400).json({ message: "Selected hiring manager is invalid" });
     }
 
+    const previousStatus = job.status;
+
     Object.assign(job, parsedBody.data, {
       remote: parsedBody.data.workMode === "remote",
       hiringManager: hiringManagerRecord?.name || "",
@@ -427,6 +435,12 @@ const updateJob = async (req, res) => {
         visibility: job.visibility,
       },
     });
+
+    if (previousStatus !== "open" && job.status === "open") {
+      await notifyJobEvent({ job, actorId: req.user.id, action: "published" });
+    } else if (previousStatus === "open" && job.status === "closed") {
+      await notifyJobEvent({ job, actorId: req.user.id, action: "closed" });
+    }
 
     const populatedJob = await Job.findById(job._id)
       .populate("createdBy", "name email role")
@@ -472,6 +486,7 @@ const deleteJob = async (req, res) => {
     });
 
     await removeNotificationsForEntity({ entityType: "job", entityId: job._id });
+    await notifyJobEvent({ job, actorId: req.user.id, action: "closed" });
 
     return res.status(200).json({ message: "Job archived successfully" });
   } catch (error) {

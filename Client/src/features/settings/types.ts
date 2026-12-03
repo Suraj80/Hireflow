@@ -17,12 +17,11 @@ export type WorkspaceSettings = {
     inApp: boolean;
     newApplications: boolean;
     interviewReminders: boolean;
-    stageChanges: boolean;
     dailyDigest: boolean;
   };
   integrations: {
     calendar: {
-      provider: "none" | "google" | "outlook";
+      provider: "none" | "google";
       enabled: boolean;
       organizerEmail: string;
     };
@@ -32,7 +31,7 @@ export type WorkspaceSettings = {
 
 export type SettingsIntegrationStatuses = {
   calendar: {
-    provider: "none" | "google" | "outlook";
+    provider: "none" | "google";
     enabled: boolean;
     configured: boolean;
     ready: boolean;

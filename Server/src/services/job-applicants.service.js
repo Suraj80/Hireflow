@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const Candidate = require("../models/Candidate");
 const Job = require("../models/Job");
 const { createAuditLog } = require("./audit.service");
+const { notifyJobEvent } = require("./notification.service");
 
 const toObjectId = (jobId) =>
   jobId instanceof mongoose.Types.ObjectId ? jobId : new mongoose.Types.ObjectId(jobId.toString());
@@ -75,6 +76,18 @@ const closeJobIfApplicantLimitReached = async (job, req = null) => {
     description: `Auto-closed job ${job.title} after reaching the applicant limit (${job.maxApplicants})`,
     meta: {
       status: "closed",
+      reason: "applicant_limit_reached",
+      maxApplicants: job.maxApplicants,
+      applicantsCount,
+    },
+  });
+
+  job.status = "closed";
+  await notifyJobEvent({
+    job,
+    actorId: null,
+    action: "applicant-cap-reached",
+    meta: {
       reason: "applicant_limit_reached",
       maxApplicants: job.maxApplicants,
       applicantsCount,

@@ -116,7 +116,6 @@ test("createInterview schedules an interview, moves the candidate stage, and sen
 
   const notifyCandidateStageChange = createSpy(async () => undefined);
   const notifyInterviewEvent = createSpy(async () => undefined);
-  const sendCandidateStageChangeEmail = createSpy(async () => undefined);
   const sendInterviewInviteEmails = createSpy(async () => undefined);
   const createAuditLog = createSpy(async () => undefined);
 
@@ -139,7 +138,6 @@ test("createInterview schedules an interview, moves the candidate stage, and sen
     },
     "../services/audit.service": { createAuditLog },
     "../services/email.service": {
-      sendCandidateStageChangeEmail,
       sendInterviewInviteEmails,
       sendInterviewReminderEmails: createSpy(async () => undefined),
     },
@@ -186,7 +184,6 @@ test("createInterview schedules an interview, moves the candidate stage, and sen
 
     assert.equal(createAuditLog.calls.length, 1);
     assert.equal(notifyCandidateStageChange.calls.length, 1);
-    assert.equal(sendCandidateStageChangeEmail.calls.length, 1);
     assert.equal(notifyInterviewEvent.calls.length, 1);
     assert.equal(sendInterviewInviteEmails.calls.length, 1);
 
@@ -334,7 +331,6 @@ test("updateInterviewStatus only triggers notification and reminder emails when 
       createAuditLog: createSpy(async () => undefined),
     },
     "../services/email.service": {
-      sendCandidateStageChangeEmail: createSpy(async () => undefined),
       sendInterviewInviteEmails: createSpy(async () => undefined),
       sendInterviewReminderEmails,
     },
@@ -457,7 +453,6 @@ test("createInterview returns a scheduling conflict when candidate or panel time
       createAuditLog: createSpy(async () => undefined),
     },
     "../services/email.service": {
-      sendCandidateStageChangeEmail: createSpy(async () => undefined),
       sendInterviewInviteEmails: createSpy(async () => undefined),
       sendInterviewReminderEmails: createSpy(async () => undefined),
     },

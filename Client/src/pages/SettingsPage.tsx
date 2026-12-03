@@ -30,7 +30,6 @@ const defaultNotificationSettings: WorkspaceSettings["notifications"] = {
   inApp: true,
   newApplications: true,
   interviewReminders: true,
-  stageChanges: true,
   dailyDigest: false,
 };
 
@@ -189,9 +188,12 @@ export default function SettingsPage() {
   }> = [
     { key: "email", label: "Email notifications", description: "Receive email updates for important hiring activity" },
     { key: "inApp", label: "In-app notifications", description: "Show notification badges and inbox alerts in HireFlow" },
-    { key: "newApplications", label: "New application alerts", description: "Notify recruiters when a candidate applies" },
+    {
+      key: "newApplications",
+      label: "New application alerts",
+      description: "Notify the job's assigned hiring manager when someone applies on the public job page",
+    },
     { key: "interviewReminders", label: "Interview reminder alerts", description: "Send reminders for scheduled interviews" },
-    { key: "stageChanges", label: "Stage change alerts", description: "Track stage movement across the hiring pipeline" },
   ];
 
   const handleWorkspaceChange = <K extends keyof WorkspaceSettings>(key: K, value: WorkspaceSettings[K]) => {
@@ -704,7 +706,7 @@ export default function SettingsPage() {
                   <div className="space-y-1">
                     <p className="font-medium">Calendar integration</p>
                     <p className="text-sm text-muted-foreground">
-                      Choose the calendar provider, organizer, and let the backend report whether live provider credentials are ready.
+                      Connect Google Calendar with an organizer email. The backend reports whether OAuth credentials on the server are ready.
                     </p>
                   </div>
                   <div className="grid gap-4 lg:grid-cols-[220px_220px_minmax(0,1fr)]">
@@ -732,7 +734,6 @@ export default function SettingsPage() {
                         <SelectContent>
                           <SelectItem value="none">None</SelectItem>
                           <SelectItem value="google">Google Calendar</SelectItem>
-                          <SelectItem value="outlook">Outlook</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>

@@ -104,7 +104,6 @@ test("updateCandidateStage moves the candidate and triggers notification/email s
   };
 
   const notifyCandidateStageChange = createSpy(async () => undefined);
-  const sendCandidateStageChangeEmail = createSpy(async () => undefined);
   const createAuditLog = createSpy(async () => undefined);
 
   let candidateFindByIdCalls = 0;
@@ -139,7 +138,7 @@ test("updateCandidateStage moves the candidate and triggers notification/email s
     "../models/Job": Job,
     "../models/User": {},
     "../services/audit.service": { createAuditLog },
-    "../services/email.service": { sendCandidateStageChangeEmail },
+    "../services/email.service": {},
     "../services/notification.service": {
       notifyCandidateStageChange,
       notifyNewApplication: createSpy(async () => undefined),
@@ -191,11 +190,9 @@ test("updateCandidateStage moves the candidate and triggers notification/email s
 
     assert.equal(createAuditLog.calls.length, 1);
     assert.equal(notifyCandidateStageChange.calls.length, 1);
-    assert.equal(sendCandidateStageChangeEmail.calls.length, 1);
 
     assert.equal(notifyCandidateStageChange.calls[0][0].previousStage, "Applied");
     assert.equal(notifyCandidateStageChange.calls[0][0].nextStage, "Interview");
-    assert.equal(sendCandidateStageChangeEmail.calls[0][0].job.title, "Frontend Engineer");
     assert.equal(res.body.stage, "Interview");
   } finally {
     restore();
@@ -304,7 +301,7 @@ test("checkDuplicateCandidate returns a normalized duplicate when the candidate 
     },
     "../models/User": {},
     "../services/audit.service": { createAuditLog: createSpy(async () => undefined) },
-    "../services/email.service": { sendCandidateStageChangeEmail: createSpy(async () => undefined) },
+    "../services/email.service": {},
     "../services/notification.service": {
       notifyCandidateStageChange: createSpy(async () => undefined),
       notifyNewApplication: createSpy(async () => undefined),
@@ -413,7 +410,7 @@ test("applyToJobPublic creates a candidate, queues AI scoring, and triggers new 
     },
     "../models/User": {},
     "../services/audit.service": { createAuditLog },
-    "../services/email.service": { sendCandidateStageChangeEmail: createSpy(async () => undefined) },
+    "../services/email.service": {},
     "../services/notification.service": {
       notifyCandidateStageChange: createSpy(async () => undefined),
       notifyNewApplication,

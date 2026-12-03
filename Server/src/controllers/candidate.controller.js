@@ -26,8 +26,8 @@ const {
   statusOptions,
 } = require("../validation/candidate.validation");
 const { createAuditLog } = require("../services/audit.service");
-const { sendCandidateStageChangeEmail } = require("../services/email.service");
 const {
+  notifyCandidateNote,
   notifyCandidateStageChange,
   notifyNewApplication,
   removeNotificationsForEntity,
@@ -1054,15 +1054,6 @@ const updateCandidate = async (req, res) => {
         actorId: req.user.id,
         reason: "Updated from candidate form",
       });
-
-      const job = await Job.findById(candidate.jobId).select("title department location");
-      await sendCandidateStageChangeEmail({
-        candidate,
-        job,
-        previousStage,
-        nextStage,
-        reason: "Updated from candidate form",
-      });
     }
 
     const populated = await Candidate.findById(candidate._id)
@@ -1137,15 +1128,6 @@ const updateCandidateStage = async (req, res) => {
         previousStage,
         nextStage,
         actorId: req.user.id,
-        reason: parsedBody.data.reason,
-      });
-
-      const job = await Job.findById(candidate.jobId).select("title department location");
-      await sendCandidateStageChangeEmail({
-        candidate,
-        job,
-        previousStage,
-        nextStage,
         reason: parsedBody.data.reason,
       });
     }
@@ -1270,6 +1252,14 @@ const addCandidateNote = async (req, res) => {
       noteId: note._id,
     });
 
+    await notifyCandidateNote({
+      candidate,
+      actorId: req.user.id,
+      action: "added",
+      noteId: note._id,
+      pinned: parsedBody.data.pinned,
+    });
+
     return res.status(201).json(mapNote(populatedNote));
   } catch (error) {
     return res.status(500).json({ message: error.message });
@@ -1379,6 +1369,14 @@ const updateCandidateNote = async (req, res) => {
       pinned: parsedBody.data.pinned,
       noteId: note._id,
     });
+
+    await notifyCandidateNote({
+      candidate,
+      actorId: req.user.id,
+      action: "updated",
+      noteId: note._id,
+    });
+
     return res.status(200).json(mapNote(populatedNote));
   } catch (error) {
     return res.status(500).json({ message: error.message });
@@ -1414,6 +1412,13 @@ const deleteCandidateNote = async (req, res) => {
     await candidate.save();
 
     await recordCandidateAudit(req, candidate, "note-deleted", `Deleted note from ${candidate.name}`, {
+      noteId: note._id,
+    });
+
+    await notifyCandidateNote({
+      candidate,
+      actorId: req.user.id,
+      action: "deleted",
       noteId: note._id,
     });
 
@@ -1602,15 +1607,6 @@ const bulkActionCandidates = async (req, res) => {
           actorId: req.user.id,
           reason,
           bulkAction: true,
-        });
-
-        const job = await Job.findById(candidate.jobId).select("title department location");
-        await sendCandidateStageChangeEmail({
-          candidate,
-          job,
-          previousStage: auditEntry.meta?.previousStage || "Applied",
-          nextStage: auditEntry.meta?.nextStage || candidate.stage,
-          reason,
         });
       }
     }

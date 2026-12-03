@@ -3,11 +3,7 @@ const Interview = require("../models/Interview");
 const Job = require("../models/Job");
 const User = require("../models/User");
 const { createAuditLog } = require("../services/audit.service");
-const {
-  sendCandidateStageChangeEmail,
-  sendInterviewInviteEmails,
-  sendInterviewReminderEmails,
-} = require("../services/email.service");
+const { sendInterviewInviteEmails, sendInterviewReminderEmails } = require("../services/email.service");
 const {
   removeInterviewCalendarEvent,
   syncInterviewCalendarEvent,
@@ -643,14 +639,6 @@ const createInterview = async (req, res) => {
         previousStage,
         nextStage: "Interview",
         actorId: req.user.id,
-        reason: "Interview scheduled",
-      });
-
-      await sendCandidateStageChangeEmail({
-        candidate,
-        job: dependencyState.job,
-        previousStage,
-        nextStage: "Interview",
         reason: "Interview scheduled",
       });
     }

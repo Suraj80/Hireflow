@@ -4,8 +4,6 @@ const WorkspaceSetting = require("../models/WorkspaceSetting");
 const GOOGLE_TOKEN_HOST = "oauth2.googleapis.com";
 const GOOGLE_TOKEN_PATH = "/token";
 const GOOGLE_API_HOST = "www.googleapis.com";
-const GRAPH_TOKEN_HOST = "login.microsoftonline.com";
-const GRAPH_API_HOST = "graph.microsoft.com";
 
 const CALENDAR_STATUS_MODES = {
   ACTIVE: "active",
@@ -21,20 +19,9 @@ const getGoogleCalendarConfig = () => ({
   calendarId: String(process.env.GOOGLE_CALENDAR_ID || "").trim(),
 });
 
-const getOutlookCalendarConfig = () => ({
-  tenantId: String(process.env.OUTLOOK_CALENDAR_TENANT_ID || "").trim(),
-  clientId: String(process.env.OUTLOOK_CALENDAR_CLIENT_ID || "").trim(),
-  clientSecret: String(process.env.OUTLOOK_CALENDAR_CLIENT_SECRET || "").trim(),
-  userId: String(process.env.OUTLOOK_CALENDAR_USER_ID || "").trim(),
-});
-
 const getCalendarProviderConfig = (provider) => {
   if (provider === "google") {
     return getGoogleCalendarConfig();
-  }
-
-  if (provider === "outlook") {
-    return getOutlookCalendarConfig();
   }
 
   return {};
@@ -114,18 +101,22 @@ const requestJson = async ({ hostname, path, method = "GET", headers = {} }, bod
   });
 };
 
-const toCalendarSettings = (settings) => ({
-  provider: settings?.provider || "none",
-  enabled: settings?.enabled ?? false,
-  organizerEmail: settings?.organizerEmail || "",
-});
+const toCalendarSettings = (settings) => {
+  const provider = settings?.provider === "google" ? "google" : "none";
+
+  return {
+    provider,
+    enabled: settings?.enabled ?? false,
+    organizerEmail: settings?.organizerEmail || "",
+  };
+};
 
 const buildProviderStatus = (provider, settings) => {
-  const calendarSettings = toCalendarSettings(settings);
+  const calendarSettings = toCalendarSettings({ ...settings, provider });
   const enabled = calendarSettings.enabled;
   const organizerEmail = calendarSettings.organizerEmail;
 
-  if (!enabled || provider === "none") {
+  if (!enabled || calendarSettings.provider === "none") {
     return {
       provider: "none",
       enabled: false,
@@ -138,61 +129,25 @@ const buildProviderStatus = (provider, settings) => {
   }
 
   const hasOrganizer = Boolean(organizerEmail);
-
-  if (provider === "google") {
-    const config = getGoogleCalendarConfig();
-    const hasCredentials = Boolean(config.clientId && config.clientSecret && config.refreshToken);
-
-    return {
-      provider,
-      enabled: true,
-      configured: hasOrganizer,
-      ready: hasOrganizer && hasCredentials,
-      mode: hasOrganizer
-        ? hasCredentials
-          ? CALENDAR_STATUS_MODES.ACTIVE
-          : CALENDAR_STATUS_MODES.NEEDS_CREDENTIALS
-        : CALENDAR_STATUS_MODES.NEEDS_CONFIG,
-      organizerEmail,
-      message: !hasOrganizer
-        ? "Add the organizer email to finish Google Calendar setup."
-        : hasCredentials
-          ? "Google Calendar sync is ready for live interview event updates."
-          : "Add Google Calendar OAuth client credentials and refresh token on the server.",
-    };
-  }
-
-  if (provider === "outlook") {
-    const config = getOutlookCalendarConfig();
-    const hasCredentials = Boolean(config.tenantId && config.clientId && config.clientSecret);
-
-    return {
-      provider,
-      enabled: true,
-      configured: hasOrganizer,
-      ready: hasOrganizer && hasCredentials,
-      mode: hasOrganizer
-        ? hasCredentials
-          ? CALENDAR_STATUS_MODES.ACTIVE
-          : CALENDAR_STATUS_MODES.NEEDS_CREDENTIALS
-        : CALENDAR_STATUS_MODES.NEEDS_CONFIG,
-      organizerEmail,
-      message: !hasOrganizer
-        ? "Add the organizer email to finish Outlook Calendar setup."
-        : hasCredentials
-          ? "Outlook Calendar sync is ready for live interview event updates."
-          : "Add Outlook tenant, client, and secret credentials on the server.",
-    };
-  }
+  const config = getGoogleCalendarConfig();
+  const hasCredentials = Boolean(config.clientId && config.clientSecret && config.refreshToken);
 
   return {
-    provider,
-    enabled,
-    configured: false,
-    ready: false,
-    mode: CALENDAR_STATUS_MODES.NEEDS_CONFIG,
+    provider: "google",
+    enabled: true,
+    configured: hasOrganizer,
+    ready: hasOrganizer && hasCredentials,
+    mode: hasOrganizer
+      ? hasCredentials
+        ? CALENDAR_STATUS_MODES.ACTIVE
+        : CALENDAR_STATUS_MODES.NEEDS_CREDENTIALS
+      : CALENDAR_STATUS_MODES.NEEDS_CONFIG,
     organizerEmail,
-    message: "Unsupported calendar provider configuration.",
+    message: !hasOrganizer
+      ? "Add the organizer email to finish Google Calendar setup."
+      : hasCredentials
+        ? "Google Calendar sync is ready for live interview event updates."
+        : "Add Google Calendar OAuth client credentials and refresh token on the server.",
   };
 };
 
@@ -202,24 +157,6 @@ const buildCalendarIntegrationStatus = (settings) =>
 const getWorkspaceCalendarStatus = async () => {
   const settings = await WorkspaceSetting.findOne().select("integrations.calendar");
   return buildCalendarIntegrationStatus(settings?.integrations?.calendar);
-};
-
-const formatDateTimeForTimeZone = (value, timeZone) => {
-  const formatter = new Intl.DateTimeFormat("en-CA", {
-    timeZone: timeZone || "UTC",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  });
-
-  const parts = formatter.formatToParts(new Date(value));
-  const read = (type) => parts.find((entry) => entry.type === type)?.value || "00";
-
-  return `${read("year")}-${read("month")}-${read("day")}T${read("hour")}:${read("minute")}:${read("second")}`;
 };
 
 const getInterviewEnd = (interview) =>
@@ -276,30 +213,6 @@ const getGoogleAccessToken = async () => {
     {
       hostname: GOOGLE_TOKEN_HOST,
       path: GOOGLE_TOKEN_PATH,
-      method: "POST",
-      headers: {
-        "content-type": "application/x-www-form-urlencoded",
-      },
-    },
-    body
-  );
-
-  return response.data?.access_token || "";
-};
-
-const getOutlookAccessToken = async () => {
-  const config = getOutlookCalendarConfig();
-  const body = new URLSearchParams({
-    client_id: config.clientId,
-    client_secret: config.clientSecret,
-    scope: "https://graph.microsoft.com/.default",
-    grant_type: "client_credentials",
-  }).toString();
-
-  const response = await requestJson(
-    {
-      hostname: GRAPH_TOKEN_HOST,
-      path: `/${encodeURIComponent(config.tenantId)}/oauth2/v2.0/token`,
       method: "POST",
       headers: {
         "content-type": "application/x-www-form-urlencoded",
@@ -384,92 +297,6 @@ const deleteGoogleEvent = async ({ eventId, calendarId, notifyAttendees }) => {
   });
 };
 
-const buildOutlookAttendees = ({ candidate, panelUsers }) =>
-  buildAttendees({ candidate, panelUsers }).map((attendee) => ({
-    emailAddress: {
-      address: attendee.email,
-      name: attendee.name || attendee.email,
-    },
-    type: "required",
-  }));
-
-const upsertOutlookEvent = async ({
-  interview,
-  candidate,
-  job,
-  panelUsers,
-  organizerEmail,
-  companyName,
-  notifyAttendees,
-}) => {
-  const accessToken = await getOutlookAccessToken();
-  const config = getOutlookCalendarConfig();
-  const userId = config.userId || organizerEmail;
-  const eventId = interview.calendarSync?.provider === "outlook" ? interview.calendarSync?.eventId : "";
-  const end = getInterviewEnd(interview);
-  const payload = {
-    subject: `${candidate?.name || "Candidate"} - ${interview.round} Interview`,
-    body: {
-      contentType: "text",
-      content: buildInterviewDescription({ interview, candidate, job, panelUsers, companyName }),
-    },
-    start: {
-      dateTime: formatDateTimeForTimeZone(interview.scheduledAt, interview.timezone),
-      timeZone: interview.timezone || "UTC",
-    },
-    end: {
-      dateTime: formatDateTimeForTimeZone(end, interview.timezone),
-      timeZone: interview.timezone || "UTC",
-    },
-    location: {
-      displayName: interview.location || interview.meetLink || "HireFlow interview",
-    },
-    attendees: buildOutlookAttendees({ candidate, panelUsers }),
-    isReminderOn: true,
-  };
-
-  const basePath = `/v1.0/users/${encodeURIComponent(userId)}/events`;
-  const method = eventId ? "PATCH" : "POST";
-  const path = eventId ? `${basePath}/${encodeURIComponent(eventId)}` : basePath;
-  const response = await requestJson(
-    {
-      hostname: GRAPH_API_HOST,
-      path,
-      method,
-      headers: {
-        authorization: `Bearer ${accessToken}`,
-        "content-type": "application/json",
-        Prefer: notifyAttendees ? 'outlook.sendUpdates="all"' : 'outlook.sendUpdates="none"',
-      },
-    },
-    payload
-  );
-
-  return {
-    provider: "outlook",
-    calendarId: userId,
-    eventId: response.data?.id || eventId,
-    eventUrl: response.data?.webLink || interview.calendarSync?.eventUrl || "",
-  };
-};
-
-const deleteOutlookEvent = async ({ eventId, calendarId, notifyAttendees }) => {
-  if (!eventId) {
-    return;
-  }
-
-  const accessToken = await getOutlookAccessToken();
-  await requestJson({
-    hostname: GRAPH_API_HOST,
-    path: `/v1.0/users/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`,
-    method: "DELETE",
-    headers: {
-      authorization: `Bearer ${accessToken}`,
-      Prefer: notifyAttendees ? 'outlook.sendUpdates="all"' : 'outlook.sendUpdates="none"',
-    },
-  });
-};
-
 const markCalendarSyncState = async (interview, updates) => {
   interview.calendarSync = {
     provider: "none",
@@ -493,22 +320,15 @@ const deleteSyncedEventForStoredProvider = async (interview, notifyAttendees = f
     return;
   }
 
-  if (syncState.provider === "google") {
-    await deleteGoogleEvent({
-      eventId: syncState.eventId,
-      calendarId: syncState.calendarId,
-      notifyAttendees,
-    });
+  if (syncState.provider !== "google") {
     return;
   }
 
-  if (syncState.provider === "outlook") {
-    await deleteOutlookEvent({
-      eventId: syncState.eventId,
-      calendarId: syncState.calendarId,
-      notifyAttendees,
-    });
-  }
+  await deleteGoogleEvent({
+    eventId: syncState.eventId,
+    calendarId: syncState.calendarId,
+    notifyAttendees,
+  });
 };
 
 const removeInterviewCalendarEvent = async ({ interview, notifyAttendees = Boolean(interview.sendInvite) } = {}) => {
@@ -604,26 +424,15 @@ const syncInterviewCalendarEvent = async ({
       lastError: "",
     });
 
-    const syncResult =
-      status.provider === "google"
-        ? await upsertGoogleEvent({
-            interview,
-            candidate,
-            job,
-            panelUsers,
-            organizerEmail: calendarSettings.organizerEmail,
-            companyName: workspaceSettings?.companyName || "HireFlow",
-            notifyAttendees,
-          })
-        : await upsertOutlookEvent({
-            interview,
-            candidate,
-            job,
-            panelUsers,
-            organizerEmail: calendarSettings.organizerEmail,
-            companyName: workspaceSettings?.companyName || "HireFlow",
-            notifyAttendees,
-          });
+    const syncResult = await upsertGoogleEvent({
+      interview,
+      candidate,
+      job,
+      panelUsers,
+      organizerEmail: calendarSettings.organizerEmail,
+      companyName: workspaceSettings?.companyName || "HireFlow",
+      notifyAttendees,
+    });
 
     await markCalendarSyncState(interview, {
       provider: syncResult.provider,

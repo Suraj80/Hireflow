@@ -73,10 +73,6 @@ const workspaceSettingSchema = new mongoose.Schema(
         type: Boolean,
         default: true,
       },
-      stageChanges: {
-        type: Boolean,
-        default: true,
-      },
       dailyDigest: {
         type: Boolean,
         default: false,
@@ -87,7 +83,7 @@ const workspaceSettingSchema = new mongoose.Schema(
         provider: {
           type: String,
           trim: true,
-          enum: ["none", "google", "outlook"],
+          enum: ["none", "google"],
           default: "none",
         },
         enabled: {

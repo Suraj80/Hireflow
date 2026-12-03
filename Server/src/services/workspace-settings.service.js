@@ -18,7 +18,6 @@ const DEFAULT_WORKSPACE_SETTINGS = {
     inApp: true,
     newApplications: true,
     interviewReminders: true,
-    stageChanges: true,
     dailyDigest: false,
   },
   integrations: {
@@ -66,12 +65,14 @@ const normalizeWorkspaceSettingsResponse = (settings) => ({
     inApp: settings.notifications?.inApp ?? true,
     newApplications: settings.notifications?.newApplications ?? true,
     interviewReminders: settings.notifications?.interviewReminders ?? true,
-    stageChanges: settings.notifications?.stageChanges ?? true,
     dailyDigest: settings.notifications?.dailyDigest ?? false,
   },
   integrations: {
     calendar: {
-      provider: settings.integrations?.calendar?.provider || "none",
+      provider:
+        settings.integrations?.calendar?.provider === "google"
+          ? "google"
+          : "none",
       enabled: settings.integrations?.calendar?.enabled ?? false,
       organizerEmail: settings.integrations?.calendar?.organizerEmail || "",
     },

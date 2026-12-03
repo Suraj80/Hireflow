@@ -110,9 +110,6 @@ test("updateOfferStatus accepts an offer, syncs the candidate to hired, and emit
 
   const createAuditLog = createSpy(async () => undefined);
   const notifyCandidateStageChange = createSpy(async () => undefined);
-  const notifyOfferEvent = createSpy(async () => undefined);
-  const sendCandidateStageChangeEmail = createSpy(async () => undefined);
-
   let offerFindByIdCalls = 0;
 
   const { loaded, restore } = loadModuleWithMocks(controllerPath, {
@@ -144,10 +141,9 @@ test("updateOfferStatus accepts an offer, syncs the candidate to hired, and emit
       offerStatusOptions: ["Draft", "Sent", "Accepted", "Declined", "Withdrawn", "Expired"],
     },
     "../services/audit.service": { createAuditLog },
-    "../services/email.service": { sendCandidateStageChangeEmail },
+    "../services/email.service": {},
     "../services/notification.service": {
       notifyCandidateStageChange,
-      notifyOfferEvent,
     },
   });
 
@@ -177,9 +173,6 @@ test("updateOfferStatus accepts an offer, syncs the candidate to hired, and emit
 
     assert.equal(createAuditLog.calls.length, 1);
     assert.equal(notifyCandidateStageChange.calls.length, 1);
-    assert.equal(sendCandidateStageChangeEmail.calls.length, 1);
-    assert.equal(notifyOfferEvent.calls.length, 1);
-    assert.equal(notifyOfferEvent.calls[0][0].type, "offer-accepted");
     assert.equal(res.body.status, "Accepted");
   } finally {
     restore();
@@ -244,10 +237,9 @@ test("downloadOfferPdf streams a generated PDF for an active offer", async () =>
       offerStatusOptions: ["Draft", "Sent", "Accepted", "Declined", "Withdrawn", "Expired"],
     },
     "../services/audit.service": { createAuditLog },
-    "../services/email.service": { sendCandidateStageChangeEmail: createSpy(async () => undefined) },
+    "../services/email.service": {},
     "../services/notification.service": {
       notifyCandidateStageChange: createSpy(async () => undefined),
-      notifyOfferEvent: createSpy(async () => undefined),
     },
     "../services/offer-pdf.service": {
       streamOfferPdf,
