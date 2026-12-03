@@ -12,7 +12,6 @@ const DEFAULT_NOTIFICATION_SETTINGS = {
   inApp: true,
   newApplications: true,
   interviewReminders: true,
-  stageChanges: true,
   dailyDigest: false,
 };
 
@@ -36,13 +35,19 @@ const getWorkspaceNotificationSettings = async () => {
   };
 };
 
-const getAdminAndRecruiterIds = async () => {
-  const users = await User.find({
-    role: { $in: ["admin", "recruiter"] },
-    isActive: { $ne: false },
-  }).select("_id");
+const resolveJobAssignedRecruiterId = async ({ job = null, jobId = "", candidate = null } = {}) => {
+  const fromJob = toIdString(job?.hiringManagerId);
+  if (fromJob) {
+    return fromJob;
+  }
 
-  return users.map((user) => user._id.toString());
+  const resolvedJobId = toIdString(job?._id) || toIdString(jobId) || toIdString(candidate?.jobId);
+  if (!resolvedJobId) {
+    return "";
+  }
+
+  const jobRecord = await Job.findById(resolvedJobId).select("hiringManagerId");
+  return toIdString(jobRecord?.hiringManagerId);
 };
 
 const resolveActiveRecipients = async (recipientIds, actorId = "") => {
@@ -105,11 +110,13 @@ const notifyNewApplication = async ({ candidate, job }) => {
     return [];
   }
 
-  const adminRecruiterIds = await getAdminAndRecruiterIds();
-  const ownerId = toIdString(job.createdBy);
+  const jobRecruiterId = await resolveJobAssignedRecruiterId({ job });
+  if (!jobRecruiterId) {
+    return [];
+  }
 
   return createNotifications({
-    recipientIds: [...adminRecruiterIds, ownerId],
+    recipientIds: [jobRecruiterId],
     type: "new-application",
     title: "New application received",
     message: `${candidate.name} applied for ${job.title}.`,
@@ -135,14 +142,17 @@ const notifyCandidateStageChange = async ({
   bulkAction = false,
 }) => {
   const settings = await getWorkspaceNotificationSettings();
-  if (!settings.inApp || !settings.stageChanges) {
+  if (!settings.inApp) {
     return [];
   }
 
-  const adminRecruiterIds = await getAdminAndRecruiterIds();
+  const jobRecruiterId = await resolveJobAssignedRecruiterId({ candidate });
+  if (!jobRecruiterId) {
+    return [];
+  }
 
   return createNotifications({
-    recipientIds: [...adminRecruiterIds, toIdString(candidate.recruiterAssigned), toIdString(candidate.createdBy)],
+    recipientIds: [jobRecruiterId],
     type: "candidate-stage",
     title: "Candidate stage updated",
     message: `${candidate.name} moved from ${previousStage} to ${nextStage}.`,
@@ -157,6 +167,148 @@ const notifyCandidateStageChange = async ({
       nextStage,
       reason,
       bulkAction,
+    },
+  });
+};
+
+const notifyJobEvent = async ({ job, actorId = null, action, meta = null }) => {
+  const settings = await getWorkspaceNotificationSettings();
+  if (!settings.inApp) {
+    return [];
+  }
+
+  const jobRecruiterId = await resolveJobAssignedRecruiterId({ job });
+  if (!jobRecruiterId) {
+    return [];
+  }
+
+  const jobTitle = job.title || "Job";
+  const copyByAction = {
+    created: {
+      title: "Job created",
+      message: `Job "${jobTitle}" was created.`,
+    },
+    published: {
+      title: "Job published",
+      message: `Job "${jobTitle}" is now open for applications.`,
+    },
+    closed: {
+      title: "Job closed",
+      message: `Job "${jobTitle}" was closed.`,
+    },
+    "applicant-cap-reached": {
+      title: "Applicant limit reached",
+      message: `Job "${jobTitle}" was closed after reaching the applicant limit.`,
+    },
+  };
+
+  const copy = copyByAction[action];
+  if (!copy) {
+    return [];
+  }
+
+  return createNotifications({
+    recipientIds: [jobRecruiterId],
+    type: `job-${action}`,
+    title: copy.title,
+    message: copy.message,
+    actorId,
+    entityType: "job",
+    entityId: job._id,
+    entityLabel: jobTitle,
+    meta: {
+      jobId: job._id,
+      jobTitle,
+      status: job.status,
+      visibility: job.visibility,
+      department: job.department,
+      maxApplicants: job.maxApplicants ?? null,
+      ...(meta || {}),
+    },
+  });
+};
+
+const notifyOfferExpired = async ({ offer, candidate = null, job = null }) => {
+  const settings = await getWorkspaceNotificationSettings();
+  if (!settings.inApp) {
+    return [];
+  }
+
+  const resolvedJob = job || offer?.jobId;
+  const jobRecruiterId = await resolveJobAssignedRecruiterId({
+    job: resolvedJob,
+    candidate: candidate || { jobId: offer?.jobId },
+  });
+  if (!jobRecruiterId) {
+    return [];
+  }
+
+  const candidateName = candidate?.name || "Candidate";
+  const jobTitle = resolvedJob?.title || "the role";
+  const offerTitle = offer?.title || "Offer";
+
+  return createNotifications({
+    recipientIds: [jobRecruiterId],
+    type: "offer-expired",
+    title: "Offer expired",
+    message: `Offer "${offerTitle}" for ${candidateName} (${jobTitle}) has expired.`,
+    actorId: null,
+    entityType: "offer",
+    entityId: offer._id,
+    entityLabel: `${candidateName} - ${offerTitle}`,
+    meta: {
+      offerId: offer._id,
+      candidateId: candidate?._id || offer.candidateId,
+      candidateName,
+      jobId: resolvedJob?._id || offer.jobId,
+      jobTitle,
+      expiresAt: offer.expiresAt,
+      previousStatus: offer.status,
+    },
+  });
+};
+
+const notifyCandidateNote = async ({ candidate, actorId, action, noteId = null, pinned = false }) => {
+  const settings = await getWorkspaceNotificationSettings();
+  if (!settings.inApp) {
+    return [];
+  }
+
+  const jobRecruiterId = await resolveJobAssignedRecruiterId({ candidate });
+  if (!jobRecruiterId) {
+    return [];
+  }
+
+  const titleByAction = {
+    added: pinned ? "Pinned note added" : "Note added",
+    updated: "Note updated",
+    deleted: "Note deleted",
+  };
+  const messageByAction = {
+    added: `A new internal note was added for ${candidate.name}.`,
+    updated: `An internal note was updated for ${candidate.name}.`,
+    deleted: `An internal note was deleted for ${candidate.name}.`,
+  };
+
+  if (!titleByAction[action]) {
+    return [];
+  }
+
+  return createNotifications({
+    recipientIds: [jobRecruiterId],
+    type: `candidate-note-${action}`,
+    title: titleByAction[action],
+    message: messageByAction[action],
+    actorId,
+    entityType: "candidate",
+    entityId: candidate._id,
+    entityLabel: candidate.name,
+    meta: {
+      candidateId: candidate._id,
+      candidateName: candidate.name,
+      noteId,
+      action,
+      pinned: pinned || undefined,
     },
   });
 };
@@ -176,16 +328,17 @@ const notifyInterviewEvent = async ({
     return [];
   }
 
-  const adminRecruiterIds = await getAdminAndRecruiterIds();
+  const recipientIds = [
+    toIdString(interview.leadInterviewer),
+    ...(interview.interviewers || []).map(toIdString),
+  ].filter(Boolean);
+
+  if (!recipientIds.length) {
+    return [];
+  }
 
   return createNotifications({
-    recipientIds: [
-      ...adminRecruiterIds,
-      toIdString(interview.recruiterId),
-      toIdString(interview.createdBy),
-      toIdString(interview.leadInterviewer),
-      ...(interview.interviewers || []).map(toIdString),
-    ],
+    recipientIds,
     type,
     title,
     message,
@@ -202,52 +355,6 @@ const notifyInterviewEvent = async ({
       jobTitle: job?.title || "",
       scheduledAt: interview.scheduledAt,
       status: interview.status,
-      ...(meta || {}),
-    },
-  });
-};
-
-const notifyOfferEvent = async ({
-  offer,
-  candidate,
-  job,
-  actorId,
-  type,
-  title,
-  message,
-  meta = null,
-}) => {
-  const settings = await getWorkspaceNotificationSettings();
-  if (!settings.inApp) {
-    return [];
-  }
-
-  const adminRecruiterIds = await getAdminAndRecruiterIds();
-
-  return createNotifications({
-    recipientIds: [
-      ...adminRecruiterIds,
-      toIdString(candidate?.recruiterAssigned),
-      toIdString(candidate?.createdBy),
-      toIdString(offer.createdBy),
-      toIdString(offer.updatedBy),
-    ],
-    type,
-    title,
-    message,
-    actorId,
-    entityType: "offer",
-    entityId: offer._id,
-    entityLabel: `${candidate?.name || "Candidate"} - ${offer.title}`,
-    meta: {
-      offerId: offer._id,
-      candidateId: candidate?._id || offer.candidateId,
-      candidateName: candidate?.name || "",
-      jobId: job?._id || offer.jobId,
-      jobTitle: job?.title || "",
-      status: offer.status,
-      version: offer.version,
-      expiresAt: offer.expiresAt,
       ...(meta || {}),
     },
   });
@@ -319,7 +426,7 @@ const loadActiveEntityIdSets = async (linkedIds) => {
       ? Candidate.find({ _id: { $in: toObjectIds(linkedIds.candidateIds) }, archived: { $ne: true } }).select("_id")
       : [],
     linkedIds.jobIds.size
-      ? Job.find({ _id: { $in: toObjectIds(linkedIds.jobIds) }, archived: { $ne: true } }).select("_id")
+      ? Job.find({ _id: { $in: toObjectIds(linkedIds.jobIds) } }).select("_id")
       : [],
     linkedIds.interviewIds.size
       ? Interview.find({ _id: { $in: toObjectIds(linkedIds.interviewIds) }, deletedAt: null }).select("_id")
@@ -433,9 +540,11 @@ const removeNotificationsForEntity = async ({ entityType, entityId }) => {
 
 module.exports = {
   filterNotificationsWithActiveEntities,
+  notifyCandidateNote,
   notifyCandidateStageChange,
   notifyInterviewEvent,
+  notifyJobEvent,
   notifyNewApplication,
-  notifyOfferEvent,
+  notifyOfferExpired,
   removeNotificationsForEntity,
 };

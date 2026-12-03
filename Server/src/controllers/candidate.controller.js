@@ -28,6 +28,7 @@ const {
 const { createAuditLog } = require("../services/audit.service");
 const { sendCandidateStageChangeEmail } = require("../services/email.service");
 const {
+  notifyCandidateNote,
   notifyCandidateStageChange,
   notifyNewApplication,
   removeNotificationsForEntity,
@@ -1270,6 +1271,14 @@ const addCandidateNote = async (req, res) => {
       noteId: note._id,
     });
 
+    await notifyCandidateNote({
+      candidate,
+      actorId: req.user.id,
+      action: "added",
+      noteId: note._id,
+      pinned: parsedBody.data.pinned,
+    });
+
     return res.status(201).json(mapNote(populatedNote));
   } catch (error) {
     return res.status(500).json({ message: error.message });
@@ -1379,6 +1388,14 @@ const updateCandidateNote = async (req, res) => {
       pinned: parsedBody.data.pinned,
       noteId: note._id,
     });
+
+    await notifyCandidateNote({
+      candidate,
+      actorId: req.user.id,
+      action: "updated",
+      noteId: note._id,
+    });
+
     return res.status(200).json(mapNote(populatedNote));
   } catch (error) {
     return res.status(500).json({ message: error.message });
@@ -1414,6 +1431,13 @@ const deleteCandidateNote = async (req, res) => {
     await candidate.save();
 
     await recordCandidateAudit(req, candidate, "note-deleted", `Deleted note from ${candidate.name}`, {
+      noteId: note._id,
+    });
+
+    await notifyCandidateNote({
+      candidate,
+      actorId: req.user.id,
+      action: "deleted",
       noteId: note._id,
     });
 

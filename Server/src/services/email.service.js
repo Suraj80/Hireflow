@@ -46,7 +46,6 @@ const getWorkspaceEmailSettings = async () => {
     notifications: {
       email: settings?.notifications?.email ?? true,
       interviewReminders: settings?.notifications?.interviewReminders ?? true,
-      stageChanges: settings?.notifications?.stageChanges ?? true,
     },
   };
 };
@@ -174,7 +173,7 @@ const sendCandidateStageChangeEmail = async ({
   reason = "",
 }) => {
   const settings = await getWorkspaceEmailSettings();
-  if (!settings.notifications.email || !settings.notifications.stageChanges || !candidate?.email) {
+  if (!settings.notifications.email || !candidate?.email) {
     return { skipped: true, reason: "stage-emails-disabled" };
   }
 

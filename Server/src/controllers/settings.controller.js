@@ -46,12 +46,11 @@ const workspaceSettingsSchema = z.object({
     inApp: z.boolean().default(true),
     newApplications: z.boolean().default(true),
     interviewReminders: z.boolean().default(true),
-    stageChanges: z.boolean().default(true),
     dailyDigest: z.boolean().default(false),
   }),
   integrations: z.object({
     calendar: z.object({
-      provider: z.enum(["none", "google", "outlook"]).default("none"),
+      provider: z.enum(["none", "google"]).default("none"),
       enabled: z.boolean().default(false),
       organizerEmail: z.string().trim().email().or(z.literal("")).default(""),
     }),

@@ -11,7 +11,7 @@ const {
 const { streamOfferPdf } = require("../services/offer-pdf.service");
 const {
   notifyCandidateStageChange,
-  notifyOfferEvent,
+  notifyOfferExpired,
   removeNotificationsForEntity,
 } = require("../services/notification.service");
 const {
@@ -148,17 +148,38 @@ const createVersionSnapshot = (offer, changedBy) => ({
 
 const syncExpiredOffers = async () => {
   const now = new Date();
-  await Offer.updateMany(
-    {
-      deletedAt: null,
-      status: { $in: ["Draft", "Sent"] },
-      expiresAt: { $ne: null, $lt: now },
-    },
-    {
-      $set: {
-        status: "Expired",
-      },
-    }
+  const filter = {
+    deletedAt: null,
+    status: { $in: ["Draft", "Sent"] },
+    expiresAt: { $ne: null, $lt: now },
+  };
+
+  const expiringOffers = await Offer.find(filter)
+    .select("_id title jobId candidateId expiresAt status")
+    .populate("jobId", "title hiringManagerId")
+    .populate("candidateId", "name jobId");
+
+  if (!expiringOffers.length) {
+    return;
+  }
+
+  await Promise.all(
+    expiringOffers.map(async (offer) => {
+      const updateResult = await Offer.updateOne(
+        { _id: offer._id, status: { $in: ["Draft", "Sent"] } },
+        { $set: { status: "Expired" } }
+      );
+
+      if (!updateResult.modifiedCount) {
+        return;
+      }
+
+      await notifyOfferExpired({
+        offer,
+        candidate: offer.candidateId,
+        job: offer.jobId,
+      });
+    })
   );
 };
 
@@ -543,18 +564,6 @@ const createOffer = async (req, res) => {
       },
     });
 
-    await notifyOfferEvent({
-      offer,
-      candidate,
-      job,
-      actorId: req.user.id,
-      type: isDraftIntent ? "offer-draft-saved" : "offer-created",
-      title: isDraftIntent ? "Offer draft saved" : "Offer created",
-      message: isDraftIntent
-        ? `A draft offer was saved for ${candidate.name}.`
-        : `An offer was created for ${candidate.name}.`,
-    });
-
     const hydrated = await Offer.findById(offer._id)
       .populate("candidateId", "name email stage recruiterAssigned")
       .populate("candidateId.recruiterAssigned", "name email role")
@@ -638,16 +647,6 @@ const updateOffer = async (req, res) => {
       },
     });
 
-    await notifyOfferEvent({
-      offer,
-      candidate,
-      job,
-      actorId: req.user.id,
-      type: "offer-updated",
-      title: "Offer updated",
-      message: `Offer details for ${candidate?.name || "candidate"} were updated to version ${offer.version}.`,
-    });
-
     const hydrated = await Offer.findById(offer._id)
       .populate("candidateId", "name email stage recruiterAssigned")
       .populate("candidateId.recruiterAssigned", "name email role")
@@ -721,21 +720,6 @@ const sendOffer = async (req, res) => {
         status: offer.status,
         sentAt: offer.sentAt,
         shareUrl,
-        emailDelivered: !emailResult?.skipped,
-      },
-    });
-
-    await notifyOfferEvent({
-      offer,
-      candidate,
-      job,
-      actorId: req.user.id,
-      type: "offer-sent",
-      title: "Offer sent",
-      message: `Offer for ${candidate?.name || "candidate"} is ready for review.`,
-      meta: {
-        shareUrl,
-        message: parsedBody.data.message,
         emailDelivered: !emailResult?.skipped,
       },
     });
@@ -824,18 +808,6 @@ const updateOfferStatus = async (req, res) => {
         status: offer.status,
         message: parsedBody.data.message,
       },
-    });
-
-    await notifyOfferEvent({
-      offer,
-      candidate,
-      job,
-      actorId: req.user.id,
-      type: `offer-${offer.status.toLowerCase()}`,
-      title: `Offer ${offer.status.toLowerCase()}`,
-      message:
-        parsedBody.data.message ||
-        `${candidate?.name || "Candidate"}'s offer is now ${offer.status.toLowerCase()}.`,
     });
 
     const hydrated = await Offer.findById(offer._id)
@@ -1024,20 +996,6 @@ const respondToOfferPublic = async (req, res) => {
       description: `${parsedBody.data.signatureName} ${parsedBody.data.decision.toLowerCase()} the offer`,
       meta: {
         status: offer.status,
-        decisionMessage: parsedBody.data.message,
-      },
-    });
-
-    await notifyOfferEvent({
-      offer,
-      candidate,
-      job,
-      actorId: null,
-      type: `offer-${offer.status.toLowerCase()}`,
-      title: `Offer ${offer.status.toLowerCase()}`,
-      message: `${candidate?.name || "Candidate"} ${offer.status.toLowerCase()} the offer.`,
-      meta: {
-        decisionName: parsedBody.data.signatureName,
         decisionMessage: parsedBody.data.message,
       },
     });
