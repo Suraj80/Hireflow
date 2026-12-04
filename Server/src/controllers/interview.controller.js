@@ -28,6 +28,10 @@ const {
   interviewUpdateSchema,
 } = require("../validation/interview.validation");
 const { buildValidationError } = require("../utils/api-response");
+const {
+  assignableStaffUserFilter,
+  isAssignableStaffUser,
+} = require("../utils/assignable-users");
 
 const normalizeUser = (user) => {
   if (!user) {
@@ -325,8 +329,8 @@ const mapInterview = (interview, user) => {
 const loadInterviewMeta = async (user = null) => {
   const [jobs, recruiters, interviewers, candidates] = await Promise.all([
     Job.find(applyRecruiterJobScope({ archived: false }, user)).select("title department location"),
-    User.find({ role: { $in: ["admin", "recruiter"] } }).select("name email role"),
-    User.find({ role: { $in: ["admin", "recruiter", "viewer"] } }).select("name email role"),
+    User.find(assignableStaffUserFilter()).select("name email role"),
+    User.find(assignableStaffUserFilter()).select("name email role"),
     Candidate.find({ archived: false }).select("name email stage jobId").populate("jobId", "title department location"),
   ]);
 
@@ -368,6 +372,15 @@ const ensureDependencies = async (payload) => {
 
   if (users.length !== payload.interviewers.length) {
     return { error: { status: 404, message: "One or more interviewers were not found" } };
+  }
+
+  if (users.some((user) => !isAssignableStaffUser(user))) {
+    return {
+      error: {
+        status: 400,
+        message: "Interview panel members must be recruiters or admins. Viewers cannot be assigned as interviewers.",
+      },
+    };
   }
 
   const leadExists = users.some((user) => user._id.toString() === payload.leadInterviewer);

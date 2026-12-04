@@ -18,6 +18,7 @@ const {
 const { notifyJobEvent, removeNotificationsForEntity } = require("../services/notification.service");
 const { buildValidationError } = require("../utils/api-response");
 const { applyRecruiterJobScope, canAccessJob } = require("../utils/job-access");
+const { assignableStaffUserFilter } = require("../utils/assignable-users");
 
 const canManageJob = (job, user) => canAccessJob(job, user);
 
@@ -183,7 +184,10 @@ const getHiringManagerRecord = async (hiringManagerId) => {
     return false;
   }
 
-  return User.findById(hiringManagerId).select("name email role");
+  return User.findOne({
+    _id: hiringManagerId,
+    ...assignableStaffUserFilter(),
+  }).select("name email role");
 };
 
 const isDepartmentAllowed = async (departmentName) => {
@@ -509,7 +513,7 @@ const getJobMeta = async (_req, res) => {
   try {
     const [departments, hiringManagers] = await Promise.all([
       getMergedDepartments(),
-      User.find({}).select("name email role").sort({ name: 1, email: 1 }),
+      User.find(assignableStaffUserFilter()).select("name email role").sort({ name: 1, email: 1 }),
     ]);
 
     return res.status(200).json({

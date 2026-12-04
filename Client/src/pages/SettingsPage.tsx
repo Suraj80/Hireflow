@@ -12,11 +12,10 @@ import { departmentsApi } from "@/features/departments/api";
 import { buildTimezoneChoices, canonicalTimeZone, formatTimezoneOptionLabel } from "@/features/interviews/helpers";
 import { DepartmentItem } from "@/features/departments/types";
 import { settingsApi } from "@/features/settings/api";
-import { SettingsIntegrationStatuses, WorkspaceSettings } from "@/features/settings/types";
+import { WorkspaceSettings } from "@/features/settings/types";
 import {
   BellRing,
   Building2,
-  CalendarSync,
   ImagePlus,
   LoaderCircle,
   PlugZap,
@@ -66,18 +65,6 @@ const officeDayOptions: Array<{ value: WorkspaceSettings["officeWeek"][number]; 
   { value: "saturday", label: "Sat" },
 ];
 
-const defaultIntegrationStatuses: SettingsIntegrationStatuses = {
-  calendar: {
-    provider: "none",
-    enabled: false,
-    configured: true,
-    ready: false,
-    mode: "disabled",
-    organizerEmail: "",
-    message: "Calendar sync is turned off for this workspace.",
-  },
-};
-
 const normalizeWorkspaceSettings = (settings: Partial<WorkspaceSettings> | null | undefined): WorkspaceSettings => ({
   ...defaultWorkspaceSettings,
   ...settings,
@@ -94,18 +81,6 @@ const normalizeWorkspaceSettings = (settings: Partial<WorkspaceSettings> | null 
     },
   },
 });
-
-const getIntegrationBadge = (ready: boolean, configured: boolean, fallback: string) => {
-  if (ready) {
-    return { label: "Ready", variant: "secondary" as const };
-  }
-
-  if (configured) {
-    return { label: fallback, variant: "outline" as const };
-  }
-
-  return { label: "Needs setup", variant: "outline" as const };
-};
 
 const readImageAsDataUrl = (file: File) =>
   new Promise<string>((resolve, reject) => {
@@ -125,8 +100,6 @@ export default function SettingsPage() {
   const [departmentName, setDepartmentName] = useState("");
   const [creatingDepartment, setCreatingDepartment] = useState(false);
   const [workingDepartmentId, setWorkingDepartmentId] = useState<string | null>(null);
-  const [integrationStatuses, setIntegrationStatuses] = useState<SettingsIntegrationStatuses>(defaultIntegrationStatuses);
-  const [loadingIntegrationStatuses, setLoadingIntegrationStatuses] = useState(true);
   const [logoInputKey, setLogoInputKey] = useState(0);
 
   const loadWorkspaceSettings = async () => {
@@ -155,22 +128,9 @@ export default function SettingsPage() {
     }
   };
 
-  const loadIntegrationStatuses = async () => {
-    try {
-      setLoadingIntegrationStatuses(true);
-      const response = await settingsApi.getIntegrationStatuses();
-      setIntegrationStatuses(response);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Unable to load integration statuses");
-    } finally {
-      setLoadingIntegrationStatuses(false);
-    }
-  };
-
   useEffect(() => {
     void loadWorkspaceSettings();
     void loadDepartments();
-    void loadIntegrationStatuses();
   }, []);
 
   const workspaceDirty = useMemo(() => {
@@ -188,12 +148,6 @@ export default function SettingsPage() {
   }> = [
     { key: "email", label: "Email notifications", description: "Receive email updates for important hiring activity" },
     { key: "inApp", label: "In-app notifications", description: "Show notification badges and inbox alerts in HireFlow" },
-    {
-      key: "newApplications",
-      label: "New application alerts",
-      description: "Notify the job's assigned hiring manager when someone applies on the public job page",
-    },
-    { key: "interviewReminders", label: "Interview reminder alerts", description: "Send reminders for scheduled interviews" },
   ];
 
   const handleWorkspaceChange = <K extends keyof WorkspaceSettings>(key: K, value: WorkspaceSettings[K]) => {
@@ -234,7 +188,6 @@ export default function SettingsPage() {
       const normalized = normalizeWorkspaceSettings(response.settings);
       setWorkspaceSettings(normalized);
       setInitialWorkspaceSettings(normalized);
-      await loadIntegrationStatuses();
       toast.success("Workspace settings saved");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Unable to save workspace settings");
@@ -662,54 +615,17 @@ export default function SettingsPage() {
                 <PlugZap className="h-5 w-5 text-primary" />
                 Integrations
               </CardTitle>
-              <CardDescription>
-                Save provider settings here and monitor whether each backend integration is actually ready.
-              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
-              <div className="grid gap-4 lg:grid-cols-1">
-                <div className="rounded-[22px] border border-border/80 bg-muted/20 p-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2">
-                      <CalendarSync className="h-4 w-4 text-primary" />
-                      <p className="font-medium">Calendar sync</p>
-                    </div>
-                    <Badge
-                      variant={
-                        getIntegrationBadge(
-                          integrationStatuses.calendar.ready,
-                          integrationStatuses.calendar.configured,
-                          integrationStatuses.calendar.enabled ? "Config saved" : "Disabled"
-                        ).variant
-                      }
-                      className="rounded-full px-3 py-1"
-                    >
-                      {
-                        getIntegrationBadge(
-                          integrationStatuses.calendar.ready,
-                          integrationStatuses.calendar.configured,
-                          integrationStatuses.calendar.enabled ? "Config saved" : "Disabled"
-                        ).label
-                      }
-                    </Badge>
-                  </div>
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    {loadingIntegrationStatuses
-                      ? "Checking calendar status..."
-                      : integrationStatuses.calendar.message}
-                  </p>
-                </div>
-              </div>
-
               <div className="grid gap-6 lg:grid-cols-1">
                 <div className="space-y-4 rounded-[22px] border border-border/80 bg-muted/20 p-4">
                   <div className="space-y-1">
                     <p className="font-medium">Calendar integration</p>
                     <p className="text-sm text-muted-foreground">
-                      Enable sync here, then each hiring manager connects their own Google Calendar from Profile. Optional workspace fallback uses organizer email and server refresh token.
+                      Enable sync here, then each hiring manager connects their own Google Calendar from Profile.
                     </p>
                   </div>
-                  <div className="grid gap-4 lg:grid-cols-[220px_220px_minmax(0,1fr)]">
+                  <div className="grid gap-4 lg:grid-cols-2 lg:max-w-xl">
                     <div className="space-y-2">
                       <Label>Provider</Label>
                       <Select
@@ -758,27 +674,6 @@ export default function SettingsPage() {
                           }
                         />
                       </div>
-                    </div>
-                    <div className="space-y-2">
-                      <Label>Organizer email</Label>
-                      <Input
-                        value={workspaceSettings.integrations.calendar.organizerEmail}
-                        disabled={loadingWorkspace || savingWorkspace}
-                        onChange={(event) =>
-                          setWorkspaceSettings((current) => ({
-                            ...current,
-                            integrations: {
-                              ...current.integrations,
-                              calendar: {
-                                ...current.integrations.calendar,
-                                organizerEmail: event.target.value,
-                              },
-                            },
-                          }))
-                        }
-                        className="h-11 rounded-2xl"
-                        placeholder="scheduler@company.com"
-                      />
                     </div>
                   </div>
                 </div>

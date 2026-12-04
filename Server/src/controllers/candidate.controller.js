@@ -40,6 +40,7 @@ const {
 const { getResumeUploadPolicy, validateResumeUpload } = require("../services/workspace-settings.service");
 const { buildValidationError } = require("../utils/api-response");
 const { applyRecruiterJobScope, buildRecruiterCandidateScope } = require("../utils/job-access");
+const { assignableStaffUserFilter } = require("../utils/assignable-users");
 const { normalizeMultipartBody, normalizePublicApplyMultipartBody } = require("../utils/multipart");
 const { getMergedDepartments } = require("./department.controller");
 const {
@@ -449,7 +450,7 @@ const loadCandidateMeta = async (user = null) => {
     Job.find(applyRecruiterJobScope({ archived: false }, user)).select("title department requireCoverLetter"),
     getMergedDepartments(),
     Candidate.distinct("department", { archived: false }),
-    User.find({ role: { $in: ["admin", "recruiter"] } }).select("name email role"),
+    User.find(assignableStaffUserFilter()).select("name email role"),
   ]);
 
   const departments = mergeDepartmentNames(
@@ -611,7 +612,7 @@ const ensureAssignableRecruiter = async (recruiterId) => {
 
   return User.findOne({
     _id: recruiterId,
-    role: { $in: ["admin", "recruiter"] },
+    ...assignableStaffUserFilter(),
   }).select("name email role");
 };
 

@@ -28,6 +28,7 @@ import {
   workModeOptions,
 } from "@/features/jobs/schema";
 import { Job, JobDepartmentOption, UserSummary } from "@/features/jobs/types";
+import { filterStaffAssignable, isStaffAssignable } from "@/features/users/assignable";
 import { settingsApi } from "@/features/settings/api";
 import { cn } from "@/lib/utils";
 
@@ -146,17 +147,18 @@ export function JobForm({ mode, job = null }: JobFormProps) {
           });
         }
 
-        const nextHiringManagers = [...jobMetaResponse.hiringManagers];
+        const nextHiringManagers = filterStaffAssignable([...jobMetaResponse.hiringManagers]);
         if (
           job?.hiringManagerId &&
           job.hiringManager &&
-          !nextHiringManagers.some((manager) => manager.id === job.hiringManagerId)
+          !nextHiringManagers.some((manager) => manager.id === job.hiringManagerId) &&
+          (!job.hiringManagerUser || isStaffAssignable(job.hiringManagerUser))
         ) {
           nextHiringManagers.push({
             id: job.hiringManagerId,
             name: job.hiringManager,
-            email: "",
-            role: "recruiter",
+            email: job.hiringManagerUser?.email || "",
+            role: job.hiringManagerUser?.role || "recruiter",
           });
         }
 

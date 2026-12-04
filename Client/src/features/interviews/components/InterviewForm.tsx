@@ -25,6 +25,7 @@ import {
 } from "@/features/interviews/helpers";
 import { interviewFormSchema } from "@/features/interviews/schema";
 import { Interview, InterviewFormValues, InterviewMeta } from "@/features/interviews/types";
+import { filterStaffAssignable } from "@/features/users/assignable";
 
 type InterviewFormProps = {
   meta: InterviewMeta;
@@ -95,12 +96,16 @@ export function InterviewForm({ meta, mode = "create", interview, onSubmit, onCa
   const selectedCandidateId = form.watch("candidateId");
   const selectedTimezone = form.watch("timezone");
   const selectedInterviewerIds = form.watch("interviewers");
+  const assignableInterviewers = useMemo(
+    () => filterStaffAssignable(meta.interviewers),
+    [meta.interviewers]
+  );
   const selectedInterviewerNames = useMemo(
     () =>
-      meta.interviewers
+      assignableInterviewers
         .filter((entry) => selectedInterviewerIds.includes(entry.id))
         .map((entry) => entry.name),
-    [meta.interviewers, selectedInterviewerIds]
+    [assignableInterviewers, selectedInterviewerIds]
   );
   const timezoneChoices = useMemo(
     () => buildTimezoneChoices(selectedTimezone, interview?.timezone),
@@ -336,7 +341,7 @@ export function InterviewForm({ meta, mode = "create", interview, onSubmit, onCa
                       </FormControl>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent className="w-[var(--radix-dropdown-menu-trigger-width)] rounded-2xl" align="start">
-                      {meta.interviewers.map((interviewer) => {
+                      {assignableInterviewers.map((interviewer) => {
                         const checked = field.value.includes(interviewer.id);
                         return (
                           <DropdownMenuCheckboxItem
@@ -376,7 +381,7 @@ export function InterviewForm({ meta, mode = "create", interview, onSubmit, onCa
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      {meta.interviewers
+                      {assignableInterviewers
                         .filter((entry) => form.watch("interviewers").includes(entry.id))
                         .map((interviewer) => (
                           <SelectItem key={interviewer.id} value={interviewer.id}>
