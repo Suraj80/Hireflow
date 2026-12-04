@@ -34,6 +34,31 @@ const userSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    googleCalendar: {
+      connected: {
+        type: Boolean,
+        default: false,
+      },
+      calendarEmail: {
+        type: String,
+        trim: true,
+        default: "",
+      },
+      calendarId: {
+        type: String,
+        trim: true,
+        default: "primary",
+      },
+      refreshToken: {
+        type: String,
+        select: false,
+        default: "",
+      },
+      connectedAt: {
+        type: Date,
+        default: null,
+      },
+    },
   },
   {
     timestamps: true,

@@ -72,7 +72,7 @@ const normalizeJob = (job) => {
 const loadInterviewEmailContext = async (interview) => {
   const [candidate, job, panelUsers] = await Promise.all([
     Candidate.findById(interview.candidateId).select("name email stage statusToken recruiterAssigned createdBy"),
-    Job.findById(interview.jobId).select("title department location"),
+    Job.findById(interview.jobId).select("title department location hiringManagerId"),
     User.find({ _id: { $in: interview.interviewers || [] } }).select("name email role"),
   ]);
 
@@ -350,7 +350,7 @@ const loadInterviewMeta = async (user = null) => {
 const ensureDependencies = async (payload) => {
   const [candidate, job, users] = await Promise.all([
     Candidate.findById(payload.candidateId).select("name email stage jobId recruiterAssigned archived"),
-    Job.findById(payload.jobId).select("title department location archived"),
+    Job.findById(payload.jobId).select("title department location hiringManagerId archived"),
     User.find({ _id: { $in: payload.interviewers } }).select("name email role"),
   ]);
 

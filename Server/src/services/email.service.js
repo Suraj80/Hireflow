@@ -185,13 +185,12 @@ const sendJobApplicationReceivedEmail = async ({ candidate, job }) => {
   const safeCandidate = escapeHtml(candidate.name || "Candidate");
   const safeCompany = escapeHtml(settings.companyName);
   const safeJobTitle = escapeHtml(job?.title || "your role");
-  const safeDepartment = job?.department ? escapeHtml(job.department) : "";
 
   const htmlContent = `
     <html>
       <body>
         <p>Hi ${safeCandidate},</p>
-        <p>Thank you for applying for <strong>${safeJobTitle}</strong>${safeDepartment ? ` in ${safeDepartment}` : ""} at <strong>${safeCompany}</strong>.</p>
+        <p>Thank you for applying for <strong>${safeJobTitle}</strong> at <strong>${safeCompany}</strong>.</p>
         <p>We have received your application and our recruiting team will review it. If your profile is a good fit, someone from the team will reach out to you using the contact details you provided.</p>
         <p>Best,<br />${safeCompany}</p>
       </body>
@@ -200,7 +199,7 @@ const sendJobApplicationReceivedEmail = async ({ candidate, job }) => {
 
   const textContent = [
     `Hi ${candidate.name || "Candidate"},`,
-    `Thank you for applying for ${job?.title || "your role"}${job?.department ? ` in ${job.department}` : ""} at ${settings.companyName}.`,
+    `Thank you for applying for ${job?.title || "your role"} at ${settings.companyName}.`,
     "We have received your application and our recruiting team will review it.",
     "If your profile is a good fit, someone from the team will reach out using the contact details you provided.",
     `Best, ${settings.companyName}`,

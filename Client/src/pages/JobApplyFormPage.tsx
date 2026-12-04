@@ -1,8 +1,16 @@
 import { ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, CheckCircle, LoaderCircle, Plus, Trash2, Upload, Zap } from "lucide-react";
+import { ArrowLeft, LoaderCircle, Plus, Trash2, Upload, Zap } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -109,10 +117,7 @@ export default function JobApplyFormPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [submitted, setSubmitted] = useState<{
-    candidateName: string;
-    jobTitle: string;
-  } | null>(null);
+  const [applySuccessOpen, setApplySuccessOpen] = useState(false);
   const [form, setFormState] = useState<ApplyFormState>(defaultFormState);
   const formRef = useRef(form);
   const [stepIndex, setStepIndex] = useState(0);
@@ -304,7 +309,7 @@ export default function JobApplyFormPage() {
     try {
       setSubmitting(true);
       setError(null);
-      const response = await candidatesApi.applyPublic(jobId, {
+      await candidatesApi.applyPublic(jobId, {
         firstName: activeForm.firstName.trim(),
         lastName: activeForm.lastName.trim(),
         email: activeForm.email.trim(),
@@ -330,12 +335,9 @@ export default function JobApplyFormPage() {
         coverLetterFile: activeForm.coverLetterFile,
       });
 
-      setSubmitted({
-        candidateName: response.candidateName,
-        jobTitle: response.jobTitle,
-      });
       setForm(defaultFormState);
       setStepIndex(0);
+      setApplySuccessOpen(true);
     } catch (submitError) {
       const message =
         (submitError as { response?: { data?: { message?: string; errors?: { message?: string }[] } } })
@@ -347,37 +349,6 @@ export default function JobApplyFormPage() {
       setSubmitting(false);
     }
   };
-
-  if (submitted) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center p-4">
-        <Card className="max-w-md w-full border border-border animate-scale-in">
-          <CardContent className="p-8 text-center">
-            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-success/10 mx-auto mb-4">
-              <CheckCircle className="h-8 w-8 text-success" />
-            </div>
-            <h2 className="text-xl font-bold mb-2">Application Submitted</h2>
-            <p className="text-muted-foreground text-sm mb-6">
-              Thank you, {submitted.candidateName}. Your application for {submitted.jobTitle} was received. Our
-              recruiting team will contact you by email if they need anything else.
-            </p>
-            <div className="flex flex-col gap-3">
-              <Link to={jobDetailPath}>
-                <Button variant="outline" className="w-full">
-                  Back to job details
-                </Button>
-              </Link>
-              <Link to="/">
-                <Button variant="outline" className="w-full">
-                  Back to Home
-                </Button>
-              </Link>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-screen bg-background">
@@ -902,6 +873,23 @@ export default function JobApplyFormPage() {
           </Card>
         )}
       </div>
+
+      <Dialog open={applySuccessOpen} onOpenChange={setApplySuccessOpen}>
+        <DialogContent className="rounded-[28px] sm:max-w-md">
+          <DialogHeader className="text-center sm:text-center">
+            <DialogTitle>Applied successfully</DialogTitle>
+            <DialogDescription>
+              We received your application. If we need anything else, we will reach out using the contact details you
+              provided.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="sm:justify-center">
+            <Button type="button" className="rounded-2xl" onClick={() => setApplySuccessOpen(false)}>
+              OK
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

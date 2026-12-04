@@ -1,6 +1,19 @@
 import { useEffect, useState } from "react";
 import { AxiosError } from "axios";
-import { CalendarDays, Clock3, Eye, EyeOff, KeyRound, Mail, Pencil, ShieldCheck, UserRound, X } from "lucide-react";
+import {
+  CalendarDays,
+  CalendarSync,
+  Clock3,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Mail,
+  Pencil,
+  ShieldCheck,
+  UserRound,
+  X,
+} from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { useAuth } from "@/components/AuthProvider";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -11,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDashboardDate, formatDashboardRelative } from "@/features/dashboard/helpers";
+import { googleCalendarApi, GoogleCalendarConnectionStatus } from "@/features/integrations/googleCalendarApi";
 import { MIN_PASSWORD_LENGTH, isPasswordValidForClient } from "@/features/users/password-strength";
 
 const roleLabel: Record<"admin" | "recruiter" | "viewer", string> = {
@@ -62,6 +76,11 @@ export default function ProfilePage() {
   const [currentPasswordError, setCurrentPasswordError] = useState("");
   const [newPasswordError, setNewPasswordError] = useState("");
   const [isEditingProfileDetails, setIsEditingProfileDetails] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [googleCalendarStatus, setGoogleCalendarStatus] = useState<GoogleCalendarConnectionStatus | null>(null);
+  const [loadingGoogleCalendar, setLoadingGoogleCalendar] = useState(false);
+  const [connectingGoogleCalendar, setConnectingGoogleCalendar] = useState(false);
+  const [disconnectingGoogleCalendar, setDisconnectingGoogleCalendar] = useState(false);
 
   useEffect(() => {
     if (!user) {
@@ -71,6 +90,47 @@ export default function ProfilePage() {
     setName(user.name);
     setEmail(user.email);
   }, [user]);
+
+  const canManageGoogleCalendar = user?.role === "admin" || user?.role === "recruiter";
+
+  const loadGoogleCalendarStatus = async () => {
+    if (!canManageGoogleCalendar) {
+      return;
+    }
+
+    try {
+      setLoadingGoogleCalendar(true);
+      const status = await googleCalendarApi.getStatus();
+      setGoogleCalendarStatus(status);
+    } catch (error) {
+      toast.error(getFriendlyError(error));
+    } finally {
+      setLoadingGoogleCalendar(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadGoogleCalendarStatus();
+  }, [canManageGoogleCalendar]);
+
+  useEffect(() => {
+    const result = searchParams.get("googleCalendar");
+    if (!result) {
+      return;
+    }
+
+    if (result === "connected") {
+      toast.success("Google Calendar connected");
+      void loadGoogleCalendarStatus();
+    } else if (result === "error") {
+      const message = searchParams.get("message") || "Google Calendar connection failed";
+      toast.error(message);
+    }
+
+    searchParams.delete("googleCalendar");
+    searchParams.delete("message");
+    setSearchParams(searchParams, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   const normalizedName = name.trim();
   const normalizedEmail = email.trim().toLowerCase();
@@ -469,6 +529,93 @@ export default function ProfilePage() {
             </div>
           </CardContent>
         </Card>
+
+        {canManageGoogleCalendar ? (
+          <Card className="rounded-[32px] border border-border/70 bg-card/95 shadow-[0_18px_50px_-32px_rgba(15,23,42,0.32)]">
+            <CardHeader className="space-y-3 pb-4">
+              <div className="flex items-start gap-3">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                  <CalendarSync className="h-5 w-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <CardTitle className="text-xl">Google Calendar</CardTitle>
+                  <CardDescription>
+                    Connect your calendar so interviews for jobs where you are the hiring manager sync only to your
+                    schedule.
+                  </CardDescription>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {loadingGoogleCalendar ? (
+                <p className="text-sm text-muted-foreground">Checking calendar connection...</p>
+              ) : googleCalendarStatus?.connected ? (
+                <div className="rounded-[24px] border border-border/70 bg-background/75 p-4">
+                  <p className="text-sm font-medium">Connected as {googleCalendarStatus.calendarEmail}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Interview events for your assigned jobs will appear on this Google Calendar.
+                  </p>
+                </div>
+              ) : (
+                <div className="rounded-[24px] border border-border/70 bg-background/75 p-4">
+                  <p className="text-sm font-medium">Not connected</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {googleCalendarStatus?.oauthConfigured
+                      ? "Connect once to keep your interview schedule separate from other recruiters."
+                      : "Ask an admin to configure Google OAuth on the server before connecting."}
+                  </p>
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-3">
+                {googleCalendarStatus?.connected ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-11 rounded-2xl"
+                    disabled={disconnectingGoogleCalendar}
+                    onClick={async () => {
+                      try {
+                        setDisconnectingGoogleCalendar(true);
+                        await googleCalendarApi.disconnect();
+                        await loadGoogleCalendarStatus();
+                        toast.success("Google Calendar disconnected");
+                      } catch (error) {
+                        toast.error(getFriendlyError(error));
+                      } finally {
+                        setDisconnectingGoogleCalendar(false);
+                      }
+                    }}
+                  >
+                    {disconnectingGoogleCalendar ? "Disconnecting..." : "Disconnect"}
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    className="h-11 rounded-2xl"
+                    disabled={
+                      connectingGoogleCalendar ||
+                      !googleCalendarStatus?.canConnect ||
+                      !googleCalendarStatus?.oauthConfigured
+                    }
+                    onClick={async () => {
+                      try {
+                        setConnectingGoogleCalendar(true);
+                        const { authorizeUrl } = await googleCalendarApi.startConnect();
+                        window.location.assign(authorizeUrl);
+                      } catch (error) {
+                        toast.error(getFriendlyError(error));
+                        setConnectingGoogleCalendar(false);
+                      }
+                    }}
+                  >
+                    {connectingGoogleCalendar ? "Redirecting..." : "Connect Google Calendar"}
+                  </Button>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        ) : null}
       </div>
     </div>
   );

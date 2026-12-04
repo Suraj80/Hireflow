@@ -706,7 +706,7 @@ export default function SettingsPage() {
                   <div className="space-y-1">
                     <p className="font-medium">Calendar integration</p>
                     <p className="text-sm text-muted-foreground">
-                      Connect Google Calendar with an organizer email. The backend reports whether OAuth credentials on the server are ready.
+                      Enable sync here, then each hiring manager connects their own Google Calendar from Profile. Optional workspace fallback uses organizer email and server refresh token.
                     </p>
                   </div>
                   <div className="grid gap-4 lg:grid-cols-[220px_220px_minmax(0,1fr)]">

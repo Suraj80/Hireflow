@@ -228,6 +228,11 @@ const interviewSchema = new mongoose.Schema(
         trim: true,
         default: "",
       },
+      managedByUserId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        default: null,
+      },
       status: {
         type: String,
         enum: ["disabled", "pending", "synced", "deleted", "error"],

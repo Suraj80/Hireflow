@@ -1,5 +1,7 @@
 const https = require("https");
+const Job = require("../models/Job");
 const WorkspaceSetting = require("../models/WorkspaceSetting");
+const { loadUserCalendarCredentials } = require("./google-calendar-oauth.service");
 
 const GOOGLE_TOKEN_HOST = "oauth2.googleapis.com";
 const GOOGLE_TOKEN_PATH = "/token";
@@ -128,26 +130,22 @@ const buildProviderStatus = (provider, settings) => {
     };
   }
 
-  const hasOrganizer = Boolean(organizerEmail);
   const config = getGoogleCalendarConfig();
-  const hasCredentials = Boolean(config.clientId && config.clientSecret && config.refreshToken);
+  const hasOAuthApp = Boolean(config.clientId && config.clientSecret);
+  const hasWorkspaceToken = Boolean(config.refreshToken && organizerEmail);
 
   return {
     provider: "google",
     enabled: true,
-    configured: hasOrganizer,
-    ready: hasOrganizer && hasCredentials,
-    mode: hasOrganizer
-      ? hasCredentials
-        ? CALENDAR_STATUS_MODES.ACTIVE
-        : CALENDAR_STATUS_MODES.NEEDS_CREDENTIALS
-      : CALENDAR_STATUS_MODES.NEEDS_CONFIG,
+    configured: hasOAuthApp,
+    ready: hasOAuthApp,
+    mode: hasOAuthApp ? CALENDAR_STATUS_MODES.ACTIVE : CALENDAR_STATUS_MODES.NEEDS_CREDENTIALS,
     organizerEmail,
-    message: !hasOrganizer
-      ? "Add the organizer email to finish Google Calendar setup."
-      : hasCredentials
-        ? "Google Calendar sync is ready for live interview event updates."
-        : "Add Google Calendar OAuth client credentials and refresh token on the server.",
+    message: hasOAuthApp
+      ? hasWorkspaceToken
+        ? "Google Calendar OAuth is ready. Interviews sync to each job hiring manager's connected calendar; workspace calendar is fallback."
+        : "Google Calendar OAuth is ready. Each hiring manager should connect Google Calendar from Profile. Workspace refresh token is optional fallback."
+      : "Add GOOGLE_CALENDAR_CLIENT_ID and GOOGLE_CALENDAR_CLIENT_SECRET on the server.",
   };
 };
 
@@ -200,12 +198,11 @@ const buildAttendees = ({ candidate, panelUsers = [] }) => {
   return Array.from(unique.values());
 };
 
-const getGoogleAccessToken = async () => {
-  const config = getGoogleCalendarConfig();
+const getGoogleAccessToken = async (credentials) => {
   const body = new URLSearchParams({
-    client_id: config.clientId,
-    client_secret: config.clientSecret,
-    refresh_token: config.refreshToken,
+    client_id: credentials.clientId,
+    client_secret: credentials.clientSecret,
+    refresh_token: credentials.refreshToken,
     grant_type: "refresh_token",
   }).toString();
 
@@ -224,18 +221,70 @@ const getGoogleAccessToken = async () => {
   return response.data?.access_token || "";
 };
 
+const resolveWorkspaceCalendarCredentials = (organizerEmail) => {
+  const config = getGoogleCalendarConfig();
+  if (!config.clientId || !config.clientSecret || !config.refreshToken) {
+    return null;
+  }
+
+  return {
+    source: "workspace",
+    userId: null,
+    refreshToken: config.refreshToken,
+    clientId: config.clientId,
+    clientSecret: config.clientSecret,
+    calendarId: config.calendarId || organizerEmail || "primary",
+    organizerEmail: organizerEmail || "",
+  };
+};
+
+const resolveCalendarCredentialsForInterview = async ({ job, interview, organizerEmail }) => {
+  let jobDocument = job;
+
+  if (!jobDocument && interview?.jobId) {
+    jobDocument = await Job.findById(interview.jobId).select("hiringManagerId title");
+  }
+
+  const hiringManagerId = jobDocument?.hiringManagerId?.toString?.() || jobDocument?.hiringManagerId || "";
+
+  if (hiringManagerId) {
+    const userCredentials = await loadUserCalendarCredentials(hiringManagerId);
+    if (userCredentials) {
+      return userCredentials;
+    }
+  }
+
+  return resolveWorkspaceCalendarCredentials(organizerEmail);
+};
+
+const loadCalendarCredentialsForInterview = async (interview) => {
+  const managedByUserId = interview?.calendarSync?.managedByUserId;
+  if (managedByUserId) {
+    const userCredentials = await loadUserCalendarCredentials(managedByUserId);
+    if (userCredentials) {
+      return userCredentials;
+    }
+  }
+
+  const workspaceSettings = await WorkspaceSetting.findOne().select("integrations.calendar");
+  const calendarSettings = toCalendarSettings(workspaceSettings?.integrations?.calendar);
+  return resolveCalendarCredentialsForInterview({
+    interview,
+    organizerEmail: calendarSettings.organizerEmail,
+  });
+};
+
 const upsertGoogleEvent = async ({
   interview,
   candidate,
   job,
   panelUsers,
-  organizerEmail,
   companyName,
   notifyAttendees,
+  credentials,
 }) => {
-  const accessToken = await getGoogleAccessToken();
-  const config = getGoogleCalendarConfig();
-  const calendarId = config.calendarId || organizerEmail || "primary";
+  const accessToken = await getGoogleAccessToken(credentials);
+  const calendarId = credentials.calendarId || credentials.organizerEmail || "primary";
   const attendees = buildAttendees({ candidate, panelUsers });
   const end = getInterviewEnd(interview);
   const payload = {
@@ -279,12 +328,12 @@ const upsertGoogleEvent = async ({
   };
 };
 
-const deleteGoogleEvent = async ({ eventId, calendarId, notifyAttendees }) => {
-  if (!eventId) {
+const deleteGoogleEvent = async ({ eventId, calendarId, notifyAttendees, credentials }) => {
+  if (!eventId || !credentials) {
     return;
   }
 
-  const accessToken = await getGoogleAccessToken();
+  const accessToken = await getGoogleAccessToken(credentials);
   await requestJson({
     hostname: GOOGLE_API_HOST,
     path: `/calendar/v3/calendars/${encodeURIComponent(calendarId || "primary")}/events/${encodeURIComponent(eventId)}?sendUpdates=${
@@ -324,10 +373,16 @@ const deleteSyncedEventForStoredProvider = async (interview, notifyAttendees = f
     return;
   }
 
+  const credentials = await loadCalendarCredentialsForInterview(interview);
+  if (!credentials) {
+    return;
+  }
+
   await deleteGoogleEvent({
     eventId: syncState.eventId,
     calendarId: syncState.calendarId,
     notifyAttendees,
+    credentials,
   });
 };
 
@@ -410,6 +465,26 @@ const syncInterviewCalendarEvent = async ({
     return { skipped: true, reason: "calendar-not-ready", message: status.message };
   }
 
+  const credentials = await resolveCalendarCredentialsForInterview({
+    job,
+    interview,
+    organizerEmail: calendarSettings.organizerEmail,
+  });
+
+  if (!credentials) {
+    const hiringManagerId = job?.hiringManagerId?.toString?.() || job?.hiringManagerId || "";
+    const message = hiringManagerId
+      ? "The job hiring manager has not connected Google Calendar, and no workspace fallback calendar is configured."
+      : "No hiring manager calendar or workspace fallback calendar is configured.";
+
+    await markCalendarSyncState(interview, {
+      provider: status.provider,
+      status: "error",
+      lastError: message,
+    });
+    return { skipped: true, reason: "calendar-not-ready", message };
+  }
+
   try {
     if (hasProviderChanged) {
       await deleteSyncedEventForStoredProvider(interview, false);
@@ -420,6 +495,7 @@ const syncInterviewCalendarEvent = async ({
       eventId: hasProviderChanged ? "" : interview.calendarSync?.eventId || "",
       calendarId: hasProviderChanged ? "" : interview.calendarSync?.calendarId || "",
       eventUrl: hasProviderChanged ? "" : interview.calendarSync?.eventUrl || "",
+      managedByUserId: credentials.userId || null,
       status: "pending",
       lastError: "",
     });
@@ -429,9 +505,9 @@ const syncInterviewCalendarEvent = async ({
       candidate,
       job,
       panelUsers,
-      organizerEmail: calendarSettings.organizerEmail,
       companyName: workspaceSettings?.companyName || "HireFlow",
       notifyAttendees,
+      credentials,
     });
 
     await markCalendarSyncState(interview, {
@@ -439,6 +515,7 @@ const syncInterviewCalendarEvent = async ({
       eventId: syncResult.eventId,
       calendarId: syncResult.calendarId,
       eventUrl: syncResult.eventUrl,
+      managedByUserId: credentials.userId || null,
       status: "synced",
       lastError: "",
       lastSyncedAt: new Date(),

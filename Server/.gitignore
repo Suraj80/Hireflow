@@ -2,4 +2,6 @@
 node_modules
 package-lock.json
 uploads/
+logs/*
+!logs/.gitkeep
 scripts/test-brevo-email.js

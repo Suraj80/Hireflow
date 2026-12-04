@@ -19,6 +19,9 @@ const dashboardRoutes = require("./routes/dashboard.routes");
 const auditRoutes = require("./routes/audit.routes");
 const notificationRoutes = require("./routes/notification.routes");
 const offerRoutes = require("./routes/offer.routes");
+const integrationsRoutes = require("./routes/integrations.routes");
+const apiRequestLogger = require("./middleware/api-request-logger.middleware");
+const { logApiException } = require("./utils/api-logger");
 const { publicErrorMessage, sendError } = require("./utils/api-response");
 
 const app = express();
@@ -36,6 +39,7 @@ app.use((req, _res, next) => {
   req.requestId = req.headers["x-request-id"] || `req-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   next();
 });
+app.use(apiRequestLogger);
 app.use(
   helmet({
     crossOriginResourcePolicy: { policy: "cross-origin" },
@@ -88,6 +92,7 @@ app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/audit-logs", auditRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/offers", offerRoutes);
+app.use("/api/integrations", integrationsRoutes);
 
 app.use((req, res) => {
   sendError(res, 404, req, {
@@ -98,6 +103,16 @@ app.use((req, res) => {
 
 app.use((error, req, res, _next) => {
   const statusCode = Number(error?.statusCode || error?.status) || 500;
+
+  logApiException({
+    requestId: req.requestId || "",
+    method: req.method,
+    path: req.originalUrl || req.url,
+    statusCode,
+    message: error?.message || "Unhandled error",
+    stack: process.env.NODE_ENV === "production" ? undefined : error?.stack,
+    userId: req.user?.id || req.user?._id?.toString?.() || "",
+  });
 
   if (res.headersSent) {
     return _next(error);
