@@ -47,6 +47,15 @@ const allowedCategories = [
 
 const { buildValidationError } = require("../utils/api-response");
 
+const parseIsoDateTime = (value) => {
+  if (!value) {
+    return null;
+  }
+
+  const parsed = new Date(String(value));
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
 const normalizeAuditLog = (item, actorLookup = new Map()) => {
   const actorId = item.actor?.id ? String(item.actor.id) : "";
   const lookupActor = actorId ? actorLookup.get(actorId) : null;
@@ -85,7 +94,21 @@ const getAuditLogs = async (req, res) => {
     const entityType = String(req.query.entityType || "all").trim();
     const category = String(req.query.category || "all").trim();
     const actorId = String(req.query.actorId || "").trim();
+    const createdFrom = parseIsoDateTime(req.query.createdFrom);
+    const createdTo = parseIsoDateTime(req.query.createdTo);
     const skip = (page - 1) * limit;
+
+    if (req.query.createdFrom && !createdFrom) {
+      return res.status(400).json(buildValidationError("Invalid createdFrom date", "createdFrom"));
+    }
+
+    if (req.query.createdTo && !createdTo) {
+      return res.status(400).json(buildValidationError("Invalid createdTo date", "createdTo"));
+    }
+
+    if (createdFrom && createdTo && createdFrom > createdTo) {
+      return res.status(400).json(buildValidationError("createdFrom must be before createdTo", "createdFrom"));
+    }
 
     if (!allowedActions.includes(action)) {
       return res.status(400).json(buildValidationError("Invalid action filter", "action"));
@@ -115,6 +138,16 @@ const getAuditLogs = async (req, res) => {
 
     if (actorId) {
       query["actor.id"] = actorId;
+    }
+
+    if (createdFrom || createdTo) {
+      query.createdAt = {};
+      if (createdFrom) {
+        query.createdAt.$gte = createdFrom;
+      }
+      if (createdTo) {
+        query.createdAt.$lte = createdTo;
+      }
     }
 
     if (search) {

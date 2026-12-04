@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertCircle, CheckCircle2, PencilLine, ShieldCheck, Trash2, UserPlus, Users2 } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { AlertCircle, PencilLine, Trash2, UserPlus, Users2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -37,12 +37,7 @@ import { ListResultsLoading } from "@/components/ListResultsLoading";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAuth } from "@/components/AuthProvider";
 import { usersApi } from "@/features/users/api";
-import {
-  getPasswordRequirementMessage,
-  getPasswordStrength,
-  isPasswordValidForClient,
-  MIN_PASSWORD_LENGTH,
-} from "@/features/users/password-strength";
+import { isPasswordValidForClient, MIN_PASSWORD_LENGTH } from "@/features/users/password-strength";
 import { UserListItem, UserRole } from "@/features/users/types";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 
@@ -147,11 +142,6 @@ export default function UsersPage() {
     void loadUsers();
   }, [loadUsers]);
 
-  const createPasswordStrength = useMemo(
-    () => getPasswordStrength(createForm.password),
-    [createForm.password]
-  );
-  const resetPasswordStrength = useMemo(() => getPasswordStrength(newPassword), [newPassword]);
 
   const resetForm = () => {
     setCreateForm({
@@ -619,27 +609,6 @@ export default function UsersPage() {
                 />
               </div>
             </div>
-            <div className="space-y-4 sm:col-span-2 rounded-[24px] border border-border/70 bg-gradient-to-r from-background to-primary/[0.03] p-4 shadow-sm">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-sm font-medium">Password strength</p>
-                  <p className="mt-1 text-xs text-muted-foreground">{createPasswordStrength.hint}</p>
-                </div>
-                <Badge variant="outline" className={`rounded-full border-0 px-3 py-1 text-xs ${createPasswordStrength.tone}`}>
-                  {createPasswordStrength.label}
-                </Badge>
-              </div>
-              <div className="h-2 overflow-hidden rounded-full bg-muted">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-sky-500 via-blue-600 to-violet-600 transition-all"
-                  style={{ width: `${createPasswordStrength.progress}%` }}
-                />
-              </div>
-              <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-                {getPasswordRequirementMessage()}
-              </div>
-            </div>
           </div>
           <DialogFooter>
             <Button variant="ghost" className="rounded-2xl" onClick={() => setDialogOpen(false)}>
@@ -685,27 +654,6 @@ export default function UsersPage() {
               autoComplete="new-password"
               className="h-11 rounded-2xl"
             />
-          </div>
-            <div className="space-y-4 rounded-[24px] border border-border/70 bg-gradient-to-r from-background to-primary/[0.03] p-4 shadow-sm">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-sm font-medium">Password strength</p>
-                  <p className="mt-1 text-xs text-muted-foreground">{resetPasswordStrength.hint}</p>
-                </div>
-              <Badge variant="outline" className={`rounded-full border-0 px-3 py-1 text-xs ${resetPasswordStrength.tone}`}>
-                {resetPasswordStrength.label}
-              </Badge>
-              </div>
-              <div className="h-2 overflow-hidden rounded-full bg-muted">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-sky-500 via-blue-600 to-violet-600 transition-all"
-                  style={{ width: `${resetPasswordStrength.progress}%` }}
-                />
-              </div>
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
-              {getPasswordRequirementMessage()}
-            </div>
           </div>
           <DialogFooter>
             <Button

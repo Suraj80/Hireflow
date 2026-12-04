@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
-import { AlertCircle } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { endOfDay, format, parseISO, startOfDay } from "date-fns";
+import { AlertCircle, LoaderCircle } from "lucide-react";
+import { ListResultsLoading } from "@/components/ListResultsLoading";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { auditApi } from "@/features/audit/api";
 import { AuditFilters, AuditLogItem, AuditPagination } from "@/features/audit/types";
@@ -44,15 +45,6 @@ const formatDateTime = (value: string) =>
     minute: "2-digit",
   }).format(new Date(value));
 
-function LoadingState() {
-  return (
-    <div className="space-y-4">
-      <Skeleton className="h-32 rounded-[28px]" />
-      <Skeleton className="h-[520px] rounded-[28px]" />
-    </div>
-  );
-}
-
 function EmptyState() {
   return (
       <Card className="rounded-[28px] border border-dashed border-border/80 bg-card/70">
@@ -74,8 +66,21 @@ export default function AuditLogPage() {
   const debouncedSearch = useDebouncedValue(search, 1500);
   const [category, setCategory] = useState("all");
   const [actorId, setActorId] = useState("all");
+  const [dateFilter, setDateFilter] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const createdAtRange = useMemo(() => {
+    if (!dateFilter) {
+      return { createdFrom: undefined, createdTo: undefined };
+    }
+
+    const day = parseISO(dateFilter);
+    return {
+      createdFrom: startOfDay(day).toISOString(),
+      createdTo: endOfDay(day).toISOString(),
+    };
+  }, [dateFilter]);
 
   const loadAuditLogs = useCallback(
     async (nextPage = pagination.page) => {
@@ -91,6 +96,8 @@ export default function AuditLogPage() {
           category,
           entityType: "all",
           actorId: actorId === "all" ? "" : actorId,
+          createdFrom: createdAtRange.createdFrom,
+          createdTo: createdAtRange.createdTo,
         });
 
         setItems(response.items);
@@ -102,16 +109,20 @@ export default function AuditLogPage() {
         setLoading(false);
       }
     },
-    [actorId, category, debouncedSearch, pagination.limit, pagination.page]
+    [actorId, category, createdAtRange.createdFrom, createdAtRange.createdTo, debouncedSearch, pagination.limit, pagination.page]
   );
 
   useEffect(() => {
     void loadAuditLogs(1);
   }, [loadAuditLogs]);
 
-  if (loading && items.length === 0 && !error) {
-    return <LoadingState />;
-  }
+  const isSearchPending = search !== debouncedSearch;
+  const showSearchSpinner = isSearchPending || (loading && Boolean(debouncedSearch.trim()));
+  const loadingMessage = debouncedSearch.trim()
+    ? "Searching audit events…"
+    : dateFilter || category !== "all" || actorId !== "all"
+      ? "Applying filters…"
+      : "Loading audit log…";
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -122,13 +133,28 @@ export default function AuditLogPage() {
         </p>
       </div>
 
-      <div className="grid gap-3 rounded-[28px] border border-border/80 bg-card p-4 shadow-sm md:grid-cols-3">
+      <div className="grid gap-3 rounded-[28px] border border-border/80 bg-card p-4 shadow-sm md:grid-cols-2 xl:grid-cols-4">
+        <div className="relative">
+          <Input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search audit events"
+            autoComplete="off"
+            className={`h-11 rounded-2xl ${showSearchSpinner ? "pr-10" : ""}`}
+          />
+          {showSearchSpinner ? (
+            <LoaderCircle
+              className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground"
+              aria-hidden
+            />
+          ) : null}
+        </div>
         <Input
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search audit events"
-          autoComplete="off"
+          type="date"
+          value={dateFilter}
+          onChange={(event) => setDateFilter(event.target.value)}
           className="h-11 rounded-2xl"
+          aria-label="Filter by date"
         />
         <Select value={category} onValueChange={setCategory}>
           <SelectTrigger className="h-11 rounded-2xl">
@@ -158,7 +184,9 @@ export default function AuditLogPage() {
         </Select>
       </div>
 
-      {error ? (
+      {loading ? (
+        <ListResultsLoading message={loadingMessage} />
+      ) : error ? (
         <Alert variant="destructive" className="rounded-[28px]">
           <AlertCircle className="h-4 w-4" />
           <AlertTitle>Unable to load audit log</AlertTitle>
@@ -170,7 +198,31 @@ export default function AuditLogPage() {
           </AlertDescription>
         </Alert>
       ) : items.length === 0 ? (
-        <EmptyState />
+        debouncedSearch.trim() ? (
+          <Card className="rounded-[28px] border border-dashed border-border/80 bg-card/70">
+            <CardContent className="px-6 py-16 text-center">
+              <p className="text-lg font-semibold">No matching audit events</p>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Nothing matched &quot;{debouncedSearch.trim()}&quot;. Try a different search term.
+              </p>
+            </CardContent>
+          </Card>
+        ) : dateFilter ? (
+          <Card className="rounded-[28px] border border-dashed border-border/80 bg-card/70">
+            <CardContent className="px-6 py-16 text-center">
+              <p className="text-lg font-semibold">No audit events on this date</p>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Nothing was recorded for {format(parseISO(dateFilter), "MMMM d, yyyy")}. Try another day or clear the date
+                filter.
+              </p>
+              <Button variant="outline" className="mt-6 rounded-2xl" onClick={() => setDateFilter("")}>
+                Clear date filter
+              </Button>
+            </CardContent>
+          </Card>
+        ) : (
+          <EmptyState />
+        )
       ) : (
         <>
           <Card className="rounded-[28px] border border-border/80 shadow-sm">
@@ -223,6 +275,7 @@ export default function AuditLogPage() {
           <div className="flex flex-col gap-3 rounded-[24px] border border-border/80 bg-card/70 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
             <p className="text-muted-foreground">
               Page {pagination.page} of {pagination.totalPages} | {pagination.total} total events
+              {dateFilter ? ` | ${format(parseISO(dateFilter), "MMM d, yyyy")}` : ""}
             </p>
             <div className="flex items-center gap-2">
               <Button
